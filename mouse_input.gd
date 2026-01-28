@@ -147,7 +147,7 @@ func _input(event):
 
                 if time_diff < 300 and pos_diff < 20:
                     if is_breaking:
-                        if tile_grid and tile_grid.is_breaking and tile_grid.breaking_timer < tile_grid.breaking_time:
+                        if tile_grid and tile_grid.is_breaking and tile_grid.tile_breaking_timer < tile_grid.tile_breaking_time:
                             tile_grid.reset_breaking()
                             print("❌ 取消破坏（提前释放）")
                     else:
