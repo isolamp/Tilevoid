@@ -1,9 +1,10 @@
-# touch_input.gd - 触摸输入处理器（修复版本）
+# touch_input.gd - 触摸输入处理器（整合物品栏控制）
 
 extends Node
 
 @export var tile_grid = null
-@export var inventory = null
+@export var inventory = null  # 添加对物品栏的引用
+@export var character = null  # 添加对角色的引用
 var zoom_level: float = 1.0
 var min_zoom: float = 0.3
 var max_zoom: float = 5.0
@@ -35,6 +36,10 @@ func reset_view():
 func update_tile_grid_view():
 	if tile_grid:
 		tile_grid.apply_view_settings(grid_offset, zoom_level)
+
+	# 通知角色视图已更新
+	if character:
+		character.call_deferred("update_position_from_grid")
 
 func handle_single_tap(world_pos: Vector2):
 	if not tile_grid:
@@ -79,10 +84,32 @@ func check_breaking_cancel(world_pos: Vector2):
 		is_breaking = false
 		print("❌ 取消破坏（移动太远）")
 
+func is_in_joystick_area(screen_pos: Vector2) -> bool:
+	# 检查是否在摇杆区域内
+	# 摇杆位置在左下角：Vector2(50, viewport_size.y - size.y - 50)
+	# 摇杆大小：outer_radius * 3 = 360
+	# 检测区域：outer_radius * 1.8 = 216
+	var viewport = get_viewport()
+	if not viewport:
+		return false
+	
+	var viewport_size = viewport.size
+	var joystick_size = 360  # outer_radius * 3
+	var detection_radius = 216  # outer_radius * 1.8
+	var joystick_pos = Vector2(50, viewport_size.y - joystick_size - 50)
+	var joystick_center = joystick_pos + Vector2(joystick_size * 0.5, joystick_size * 0.5)
+	
+	var distance = screen_pos.distance_to(joystick_center)
+	return distance <= detection_radius
+
 func _input(event):
-	# 触摸事件
+	# 处理触摸事件
 	if event is InputEventScreenTouch:
 		if event.pressed:
+			# 先检查是否在摇杆区域内
+			if is_in_joystick_area(event.position):
+				return  # 摇杆区域内，不处理瓷砖操作
+			
 			touch_points[event.index] = event.position
 
 			# 单指按下 - 先检查是否点击了物品栏
@@ -124,7 +151,10 @@ func _input(event):
 			if touch_points.has(event.index):
 				touch_points.erase(event.index)
 
-			# 单指释放
+			# 单指释放 - 先检查是否在摇杆区域内
+			if is_in_joystick_area(event.position):
+				return  # 摇杆区域内，不处理瓷砖操作
+			
 			if event.index == 0 and touch_points.size() == 0 and is_single_touch_active:
 				var current_time = Time.get_ticks_msec()
 				var time_diff = current_time - single_touch_start_time
@@ -132,9 +162,9 @@ func _input(event):
 
 				if time_diff < 300 and pos_diff < 20:
 					if is_breaking:
-						# 直接调用 reset_breaking，不再检查破坏计时器
-						tile_grid.reset_breaking()
-						print("❌ 取消破坏（提前释放）")
+						if tile_grid and tile_grid.is_breaking and tile_grid.breaking_timer < tile_grid.tile_breaking_time:
+							tile_grid.reset_breaking()
+							print("❌ 取消破坏（提前释放）")
 					else:
 						handle_single_tap(event.position)
 
@@ -146,6 +176,10 @@ func _input(event):
 				is_pinching = false
 
 	elif event is InputEventScreenDrag:
+		# 先检查是否在摇杆区域内
+		if is_in_joystick_area(event.position):
+			return  # 摇杆区域内，不处理瓷砖操作
+		
 		if touch_points.has(event.index):
 			touch_points[event.index] = event.position
 

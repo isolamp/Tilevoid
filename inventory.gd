@@ -1,4 +1,4 @@
-# inventory.gd - 修复物品栏选中问题
+# inventory.gd - 修复版，添加缺失的方法
 
 extends Node2D
 
@@ -94,11 +94,11 @@ func select_slot(index):
 	if index >= 0 and index < slots:
 		current_selected = index
 
-		# 设置瓷砖类型 - 修复这里！！！
+		# 设置瓷砖类型
 		if tile_grid:
 			# 使用正确的瓷砖类型ID
 			var tile_type_id = "tile_" + str(index)
-			
+
 			# 调用新的方法设置当前瓷砖类型
 			if tile_grid.has_method("set_current_tile_type_id"):
 				tile_grid.set_current_tile_type_id(tile_type_id)
@@ -114,6 +114,11 @@ func select_slot(index):
 		print("✅ 选中槽位 ", index + 1, " (颜色: ", get_color_name(index), ")")
 		return true
 	return false
+
+# 添加缺失的方法
+func get_selected_tile_type():
+	# 返回当前选中的瓷砖类型索引
+	return current_selected + 1  # 转换为1-9
 
 func get_color_name(index):
 	var names = ["白色", "灰色", "红色", "橙色", "黄色", "绿色", "青色", "蓝色", "紫色"]

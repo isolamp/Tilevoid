@@ -4,6 +4,7 @@ extends Node
 
 @export var tile_grid = null
 @export var inventory = null  # 添加对物品栏的引用
+@export var character = null  # 添加对角色的引用
 var zoom_level: float = 1.0
 var min_zoom: float = 0.3
 var max_zoom: float = 5.0
@@ -35,6 +36,10 @@ func reset_view():
 func update_tile_grid_view():
     if tile_grid:
         tile_grid.apply_view_settings(grid_offset, zoom_level)
+    
+    # 通知角色视图已更新
+    if character:
+        character.call_deferred("update_position_from_grid")
 
 func handle_mouse_click(world_pos: Vector2):
     if not tile_grid:
@@ -103,7 +108,7 @@ func _input(event):
             inventory.queue_redraw()
             get_viewport().set_input_as_handled()
             return
-    
+
     # 鼠标按钮事件
     if event is InputEventMouseButton:
         if event.pressed:
@@ -118,7 +123,7 @@ func _input(event):
                 left_mouse_start_pos = event.position
                 left_mouse_start_time = Time.get_ticks_msec()
                 mouse_pos = event.position
-                
+
                 # 先检查是否点击了物品栏
                 if inventory and inventory.visible:
                     var slot_index = inventory.get_slot_at_position(event.position)
@@ -126,7 +131,7 @@ func _input(event):
                         inventory.select_slot(slot_index)
                         get_viewport().set_input_as_handled()
                         return
-                
+
                 if tile_grid:
                     last_placed_pos = tile_grid.world_to_grid(event.position)
 
@@ -147,7 +152,7 @@ func _input(event):
 
                 if time_diff < 300 and pos_diff < 20:
                     if is_breaking:
-                        if tile_grid and tile_grid.is_breaking and tile_grid.tile_breaking_timer < tile_grid.tile_breaking_time:
+                        if tile_grid and tile_grid.is_breaking and tile_grid.breaking_timer < tile_grid.breaking_time:
                             tile_grid.reset_breaking()
                             print("❌ 取消破坏（提前释放）")
                     else:
