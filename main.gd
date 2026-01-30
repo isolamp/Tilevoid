@@ -6,15 +6,13 @@ var inventory
 var input_handler
 var character
 var joystick_manager
-var camera_controller
 
 func _ready():
-	print("🎮 游戏启动 - 添加边界跟随相机")
+	print("🎮 游戏启动 - 简洁版（无相机控制器）")
 	
 	# 初始化所有系统
 	init_core_systems()
 	init_character_system()
-	init_camera_system()
 	connect_character_to_input()
 	
 	print_status()
@@ -102,20 +100,7 @@ func init_character_system():
 		character.visible = true
 		print("👁️ 角色可见性:", character.visible)
 
-func init_camera_system():
-	print("📷 初始化相机系统...")
-	
-	camera_controller = Node.new()
-	camera_controller.set_script(load("res://camera_controller.gd"))
-	camera_controller.name = "CameraController"
-	add_child(camera_controller)
-	
-	# 设置相机控制器的引用
-	if camera_controller:
-		camera_controller.tile_grid = tile_grid
-		camera_controller.character = character
-	
-	print("✅ 相机控制器")
+# 删除init_camera_system函数，彻底移除相机控制器
 
 func connect_character_to_input():
 	if input_handler and character:
@@ -147,14 +132,7 @@ func print_status():
 	if joystick_manager:
 		print("🎮 摇杆管理器: 已创建")
 	
-	if camera_controller:
-		print("📷 相机控制器: 已创建")
-		# 注意：这里不再直接访问camera_controller的属性
-		# 而是通过安全的方式检查
-		if "boundary_margin" in camera_controller:
-			print("  边界阈值:", camera_controller.boundary_margin)
-		if "follow_factor" in camera_controller:
-			print("  跟随因子:", camera_controller.follow_factor)
+	# 不再显示相机控制器信息
 	
 	print("\n" + line)
 	print("🎮 控制说明")
@@ -162,11 +140,10 @@ func print_status():
 	
 	if platform in ["Android", "iOS"]:
 		print("📱 移动端控制:")
-		print("  双指捏合: 缩放")
-		print("  双指拖动: 移动视角")
+		print("  双指捏合: 缩放（以角色为中心）")
 		print("  单指点击: 放置/破坏瓷砖")
 		print("  单指拖动: 连续放置")
-		print("  摇杆: 控制角色移动（边界自动跟随）")
+		print("  摇杆: 控制角色移动")
 		print("  点击物品栏: 选择颜色")
 	else:
 		print("💻 桌面端控制:")
@@ -174,15 +151,12 @@ func print_status():
 		print("  中键拖动: 移动视角")
 		print("  左键点击: 放置/破坏瓷砖")
 		print("  左键拖动: 连续放置")
-		print("  WASD/方向键: 控制角色移动（边界自动跟随）")
+		print("  WASD/方向键: 控制角色移动")
 		print("  数字键1-9: 选择颜色")
 		print("  Tab键: 循环切换颜色")
 	
 	print("  显示/隐藏物品栏: F9")
-	print("  相机调试信息: F8")
-	print("  重置相机视图: F7")
-	print("  增加跟随速度: F6")
-	print("  减少跟随速度: F5")
+	print("  系统调试信息: F10")
 	print("  重置角色位置: R")
 	print("  退出游戏: ESC")
 	print(line)
