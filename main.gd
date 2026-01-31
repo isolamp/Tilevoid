@@ -1,101 +1,98 @@
 extends Node2D
 
+# 游戏主节点
 @onready var tile_grid = $TileGrid
-# 假设这些节点原本在场景树中，我们通过变量获取它们
-@onready var background_node = $Background
-@onready var stars_node = $Stars
-@onready var meteors_node = $Meteors
-
-var tile_types
-var inventory
-var inventory_layer: CanvasLayer # UI 层 (在上)
-var background_layer: CanvasLayer # 背景层 (在下)
-var input_handler
-var character
-var player_camera: Camera2D
+@onready var background = $Background
+@onready var stars = $Stars
+@onready var character = $Character
+@onready var camera = $Camera2D
+@onready var joystick = $UI/VirtualJoystick
 
 func _ready():
-	print("🎮 启动：多层画布系统")
-	init_core_systems()
-	init_character_system()
-	connect_character_to_input()
-
-func init_core_systems():
-	# 1. 初始化瓷砖类型
-	tile_types = Node.new()
-	tile_types.set_script(load("res://tile_types.gd"))
-	add_child(tile_types)
-	tile_types.name = "TileTypes"
-
-	# 2. 创建背景层 (Layer -100，确保在所有物体之下)
-	background_layer = CanvasLayer.new()
-	background_layer.layer = -100
-	add_child(background_layer)
+	print("🎮 游戏启动 - 瓷砖大小: 128px")
+	print("🧍 角色大小: 96px")
+	print("📷 相机缩放: 1.5x")
 	
-	# 将背景相关节点移动到背景层，这样它们就自动跟随相机了
-	if background_node: background_node.reparent(background_layer)
-	if stars_node: stars_node.reparent(background_layer)
-	if meteors_node: meteors_node.reparent(background_layer)
+	# 延迟一帧确保所有节点初始化
+	call_deferred("_setup_game_systems")
 
-	# 3. 创建 UI 层 (Layer 100，确保在所有物体之上)
-	inventory_layer = CanvasLayer.new()
-	inventory_layer.layer = 100
-	add_child(inventory_layer)
-
-	inventory = Node2D.new()
-	inventory.set_script(load("res://inventory.gd"))
-	inventory_layer.add_child(inventory) # 挂载到 UI 层
-	inventory.name = "Inventory"
-
-	# 4. 输入处理器
-	var platform = OS.get_name()
-	if platform in ["Android", "iOS"]:
-		input_handler = Node.new()
-		input_handler.set_script(load("res://touch_input.gd"))
-	else:
-		input_handler = Node.new()
-		input_handler.set_script(load("res://mouse_input.gd"))
-	add_child(input_handler)
+func _setup_game_systems():
+	print("🔗 初始化游戏系统...")
 	
-	input_handler.tile_grid = tile_grid
-	input_handler.inventory = inventory
-
-	if inventory.has_method("setup"):
-		inventory.setup(tile_types, tile_grid)
-	if tile_grid.has_method("set_tile_types_node"):
-		tile_grid.set_tile_types_node(tile_types)
-
-func init_character_system():
-	# 创建物理角色
-	character = CharacterBody2D.new()
-	character.set_script(load("res://character.gd"))
-	character.name = "Character"
-	add_child(character)
-
-	# 创建并配置相机
-	player_camera = Camera2D.new()
-	player_camera.position_smoothing_enabled = true
-	player_camera.position_smoothing_speed = 8.0
-	character.add_child(player_camera)
-	player_camera.make_current()
-
-	# 摇杆也需要放在 UI 层
-	var platform = OS.get_name()
-	if platform in ["Android", "iOS"]:
-		var joystick_manager = CanvasLayer.new()
-		joystick_manager.set_script(load("res://joystick_manager.gd"))
-		joystick_manager.layer = 110 # 比物品栏更高
-		add_child(joystick_manager)
-		character.setup_systems(tile_grid, joystick_manager.get_joystick())
-	else:
-		character.setup_systems(tile_grid, null)
-
-func connect_character_to_input():
-	if input_handler:
-		input_handler.character = character
+	# 获取瓷砖数量
+	if tile_grid:
+		print("🧱 初始3x3瓷砖已放置于世界原点周围")
+		print("🧱 总瓷砖数量: ", tile_grid.get_active_tile_count())
+	
+	# 设置角色系统
+	if character and character.has_method("setup_systems"):
+		print("🔗 连接角色和摇杆...")
+		character.setup_systems(tile_grid, joystick)
+	
+	# 设置TileGrid的摇杆引用
+	if tile_grid and tile_grid.has_method("set_joystick_reference"):
+		tile_grid.set_joystick_reference(joystick)
+	
+	# 设置相机跟随角色
+	if camera and camera.has_method("set_target"):
+		camera.set_target(character)
+		print("📷 相机跟随角色")
+	
+	# 设置背景和星星的引用（如果需要）
+	if background and background.has_method("set_tile_grid"):
+		background.tile_grid = tile_grid
+	if stars and stars.has_method("set_tile_grid"):
+		stars.tile_grid = tile_grid
+	
+	print("✅ 所有系统初始化完成")
 
 func _input(event):
 	if event is InputEventKey and event.pressed:
 		match event.keycode:
-			KEY_F9: inventory.visible = not inventory.visible
-			KEY_ESCAPE: get_tree().quit()
+			KEY_F2:
+				# 清除所有非初始瓷砖
+				if tile_grid:
+					tile_grid.clear_all_tiles()
+					print("🧹 清除所有非初始瓷砖")
+					print("🧱 剩余瓷砖数量: ", tile_grid.get_active_tile_count())
+			
+			# 相机控制
+			KEY_F3:
+				if camera and camera.has_method("reset_zoom"):
+					camera.reset_zoom()
+			KEY_PLUS, KEY_EQUAL:
+				if camera and camera.has_method("zoom_in"):
+					camera.zoom_in()
+			KEY_MINUS:
+				if camera and camera.has_method("zoom_out"):
+					camera.zoom_out()
+			
+			# 摇杆可见性切换（测试用）
+			KEY_F9:
+				if joystick and joystick.has_method("toggle_visibility"):
+					joystick.toggle_visibility()
+					print("🎮 摇杆可见性切换")
+			
+			# 调试：打印系统状态
+			KEY_F10:
+				print("=== 系统调试信息 ===")
+				print("角色:", "存在" if character else "不存在")
+				print("摇杆:", "存在" if joystick else "不存在")
+				if character and joystick:
+					print("摇杆连接:", "已连接")
+					print("摇杆激活:", joystick.is_joystick_active())
+					print("摇杆向量:", joystick.get_joystick_vector())
+					print("摇杆强度:", joystick.get_joystick_strength())
+				
+				# 打印坐标信息
+				if tile_grid:
+					print("瓷砖网格调试:")
+					print("  角色世界位置:", character.position)
+					print("  角色网格位置:", tile_grid.world_to_grid(character.position))
+					
+					# 检查3x3初始瓷砖位置
+					for x in range(-1, 2):
+						for y in range(-1, 2):
+							var grid_pos = Vector2i(x, y)
+							var world_pos = tile_grid.grid_to_world(grid_pos)
+							print("  瓷砖", grid_pos, " -> 世界", world_pos)
