@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://dwp4bwvnu3v5p"]
+[gd_scene load_steps=9 format=3 uid="uid://dwp4bwvnu3v5p"]
 
 [ext_resource type="Script" path="res://main.gd" id="1"]
 [ext_resource type="Script" path="res://tile_grid.gd" id="2"]
@@ -98,29 +98,75 @@ offset_right = 270
 offset_bottom = -40
 alignment = 1
 
+[node name="PanelBackground" type="ColorRect" parent="InventoryUI"]
+visible = false
+anchor_left = 0.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 0
+offset_top = 0
+offset_right = 0
+offset_bottom = 0
+color = Color(0, 0, 0, 0.5)
+mouse_filter = 2
+z_index = 0
+
 [node name="FullInventoryPanel" type="Panel" parent="InventoryUI"]
 visible = false
 position = Vector2(100, 100)
-size = Vector2(400, 500)
+size = Vector2(500, 600)
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -200
-offset_top = -250
-offset_right = 200
-offset_bottom = 250
+offset_left = -250
+offset_top = -300
+offset_right = 250
+offset_bottom = 300
 theme = null
+mouse_filter = 2
+z_index = 1
+
+[node name="CloseButtonContainer" type="Control" parent="InventoryUI/FullInventoryPanel"]
+position = Vector2(430, 0)
+size = Vector2(80, 80)
+anchor_left = 1.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 0.0
+offset_left = -80
+offset_top = 0
+offset_right = 0
+offset_bottom = 80
+mouse_filter = 0
+
+[node name="CloseButton" type="Button" parent="InventoryUI/FullInventoryPanel/CloseButtonContainer"]
+position = Vector2(10, 10)
+size = Vector2(60, 60)
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -30
+offset_top = -30
+offset_right = 30
+offset_bottom = 30
+text = "×"
+theme = null
+custom_fonts/font = null
+custom_font_sizes/font_size = 48
+flat = true
 
 [node name="ScrollContainer" type="ScrollContainer" parent="InventoryUI/FullInventoryPanel"]
 anchor_left = 0.0
 anchor_top = 0.0
 anchor_right = 1.0
-anchor_bottom = 0.9
+anchor_bottom = 1.0
 offset_left = 10
-offset_top = 10
+offset_top = 80  # 从60改为80，给关闭按钮留出更多空间
 offset_right = -10
-offset_bottom = -50
+offset_bottom = -10
 
 [node name="VBoxContainer" type="VBoxContainer" parent="InventoryUI/FullInventoryPanel/ScrollContainer"]
 anchor_left = 0.0
@@ -131,32 +177,6 @@ offset_left = 0
 offset_top = 0
 offset_right = 0
 offset_bottom = 0
-
-[node name="AddColorButton" type="Button" parent="InventoryUI/FullInventoryPanel"]
-position = Vector2(150, 460)
-size = Vector2(100, 30)
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -50
-offset_top = -35
-offset_right = 50
-offset_bottom = -5
-text = "添加颜色"
-
-[node name="ColorPickerPanel" type="Panel" parent="InventoryUI"]
-visible = false
-position = Vector2(100, 100)
-size = Vector2(300, 300)
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -150
-offset_top = -150
-offset_right = 150
-offset_bottom = 150
 
 [node name="InventoryPanel" type="CanvasLayer" parent="."]
 script = ExtResource("10")

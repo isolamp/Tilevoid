@@ -1,235 +1,187 @@
 extends Node
-# MC式物品栏系统
+# 物品栏系统 - 修复版本
 
 class_name InventorySystem
 
-# 基础颜色瓷砖类型
-enum TileType {
-	WHITE,
-	RED,
-	ORANGE,
-	YELLOW,
-	GREEN,
-	CYAN,
-	BLUE,
-	PURPLE,
-	PINK,
-	CUSTOM
-}
-
-# 基础颜色映射
-var base_colors = {
-	TileType.WHITE: Color(0.95, 0.95, 0.95, 1.0),    # 白色
-	TileType.RED: Color(0.95, 0.5, 0.5, 1.0),       # 红色
-	TileType.ORANGE: Color(0.95, 0.7, 0.4, 1.0),    # 橙色
-	TileType.YELLOW: Color(0.95, 0.95, 0.5, 1.0),   # 黄色
-	TileType.GREEN: Color(0.5, 0.95, 0.5, 1.0),     # 绿色
-	TileType.CYAN: Color(0.5, 0.95, 0.95, 1.0),     # 青色
-	TileType.BLUE: Color(0.5, 0.6, 0.95, 1.0),      # 蓝色
-	TileType.PURPLE: Color(0.7, 0.5, 0.95, 1.0),    # 紫色
-	TileType.PINK: Color(0.95, 0.5, 0.8, 1.0),      # 粉色
-}
-
-# 自定义颜色存储
-var custom_colors = []  # 数组存储自定义颜色
-
-# 快捷栏（9个槽位）
-var hotbar_slots = []
-var hotbar_selected_index = 0  # 当前选中的快捷栏槽位
-
-# 所有物品的完整列表
-var all_items = []
-
-# 信号
-signal hotbar_changed
-signal inventory_changed
-signal selected_slot_changed
+# 基础颜色物品（低饱和度）
+var base_items = []
+# 自定义颜色物品
+var custom_items = []
+# 快捷栏物品
+var hotbar = []
+# 当前选中的快捷栏槽位
+var selected_slot = 0
 
 func _ready():
 	print("🎒 物品栏系统初始化")
-	
-	# 初始化快捷栏
+	initialize_items()
 	initialize_hotbar()
+	print("✅ 物品栏系统初始化完成")
+
+func initialize_items():
+	# 清空数组
+	base_items.clear()
+	custom_items.clear()
 	
-	# 初始化所有物品列表
-	initialize_all_items()
+	# 定义8种基础颜色（低饱和度）
+	var base_colors = [
+		{"item_name": "白色", "color": Color(0.95, 0.95, 0.95, 1.0), "count": 64},
+		{"item_name": "浅红色", "color": Color(0.85, 0.6, 0.6, 1.0), "count": 64},
+		{"item_name": "浅绿色", "color": Color(0.6, 0.85, 0.6, 1.0), "count": 64},
+		{"item_name": "浅蓝色", "color": Color(0.6, 0.6, 0.85, 1.0), "count": 64},
+		{"item_name": "浅黄色", "color": Color(0.9, 0.9, 0.6, 1.0), "count": 64},
+		{"item_name": "浅紫色", "color": Color(0.8, 0.6, 0.8, 1.0), "count": 64},
+		{"item_name": "浅青色", "color": Color(0.6, 0.8, 0.8, 1.0), "count": 64},
+		{"item_name": "浅橙色", "color": Color(0.9, 0.7, 0.5, 1.0), "count": 64}
+	]
+	
+	# 初始化基础颜色物品
+	for color_data in base_colors:
+		base_items.append({
+			"item_name": color_data.item_name,
+			"color": color_data.color,
+			"count": color_data.count,
+			"is_custom": false
+		})
+	
+	print("🎨 初始化", base_items.size(), "种基础颜色")
 
 func initialize_hotbar():
-	# 快捷栏有9个槽位
-	hotbar_slots = []
+	# 创建9个槽位的快捷栏
+	hotbar.clear()
+	for i in range(9):
+		if i < base_items.size():
+			# 前8个槽位放入基础颜色
+			hotbar.append(base_items[i].duplicate())
+		else:
+			# 第9个槽位是特殊槽位
+			hotbar.append({
+				"item_name": "...",
+				"color": Color(0.4, 0.4, 0.4, 0.7),
+				"is_special": true
+			})
 	
-	# 前8个槽位填充8种基础颜色
-	for i in range(8):
-		var tile_type = TileType.values()[i]
-		var item = {
-			"type": tile_type,
-			"item_name": TileType.keys()[i].to_lower(),  # 改名避免冲突
-			"color": base_colors[tile_type],
-			"count": 64,  # MC标准堆叠数量
-			"is_custom": false
-		}
-		hotbar_slots.append(item)
-	
-	# 第9个槽位设置为"..."特殊槽位，用于打开全部物品面板
-	hotbar_slots.append({
-		"type": null,
-		"item_name": "...",
-		"color": Color(0.3, 0.3, 0.3, 0.5),
-		"count": 0,
-		"is_custom": false,
-		"is_special": true
-	})
-	
-	print("🎒 快捷栏初始化完成:", hotbar_slots.size(), "个槽位")
+	print("🎒 初始化快捷栏:", hotbar.size(), "个槽位")
+	hotbar_changed.emit()
 
-func initialize_all_items():
-	all_items = []
-	
-	# 添加所有基础颜色
-	for tile_type in TileType.values():
-		if tile_type != TileType.CUSTOM:
-			var item = {
-				"type": tile_type,
-				"item_name": TileType.keys()[tile_type].to_lower(),  # 改名避免冲突
-				"color": base_colors[tile_type],
-				"count": 64,
-				"is_custom": false,
-				"in_hotbar": tile_type < 8  # 前8个在快捷栏中
-			}
-			all_items.append(item)
-	
-	print("🎒 所有物品列表初始化完成:", all_items.size(), "种物品")
-
-# 获取当前选中的物品
-func get_selected_item():
-	if hotbar_selected_index < hotbar_slots.size():
-		return hotbar_slots[hotbar_selected_index]
-	return null
-
-# 获取当前选中的颜色
-func get_selected_color():
-	var item = get_selected_item()
-	if item and not item.get("is_special", false):
-		return item.color
-	return Color(0.95, 0.95, 0.95, 1.0)  # 默认白色
-
-# 切换快捷栏选中槽位
-func select_slot(index: int):
-	if index >= 0 and index < hotbar_slots.size():
-		hotbar_selected_index = index
-		var item = get_selected_item()
-		print("🎒 切换到槽位", index, ":", item.item_name if item else "空")
-		selected_slot_changed.emit()
-		return true
-	return false
-
-# 切换下一个槽位
-func select_next_slot():
-	var new_index = (hotbar_selected_index + 1) % hotbar_slots.size()
-	return select_slot(new_index)
-
-# 切换上一个槽位
-func select_previous_slot():
-	var new_index = (hotbar_selected_index - 1 + hotbar_slots.size()) % hotbar_slots.size()
-	return select_slot(new_index)
-
-# 添加自定义颜色（修复参数名冲突）
-func add_custom_color(color: Color, custom_name: String = "custom"):
-	var item = {
-		"type": TileType.CUSTOM,
-		"item_name": custom_name,  # 使用不同的参数名
-		"color": color,
-		"count": 64,
-		"is_custom": true,
-		"in_hotbar": false
-	}
-	
-	all_items.append(item)
-	custom_colors.append(color)
-	
-	print("🎨 添加自定义颜色:", custom_name, color)
-	inventory_changed.emit()
-	
-	return all_items.size() - 1  # 返回物品索引
-
-# 删除物品
-func remove_item(item_index: int):
-	if item_index >= 0 and item_index < all_items.size():
-		var item = all_items[item_index]
-		
-		# 从快捷栏中移除（如果存在）
-		for i in range(hotbar_slots.size()):
-			if hotbar_slots[i] == item:
-				# 如果是特殊槽位，不清空
-				if not hotbar_slots[i].get("is_special", false):
-					hotbar_slots[i] = null
-		
-		# 从所有物品中移除
-		all_items.remove_at(item_index)
-		
-		print("🗑️ 删除物品:", item.item_name)
-		inventory_changed.emit()
-		hotbar_changed.emit()
-		
-		return true
-	return false
-
-# 将物品添加到快捷栏
-func add_to_hotbar(item_index: int, slot_index: int):
-	if item_index >= 0 and item_index < all_items.size() and slot_index >= 0 and slot_index < hotbar_slots.size():
-		# 检查目标槽位是否是特殊槽位
-		if hotbar_slots[slot_index].get("is_special", false):
-			print("⚠️ 不能将物品放置在特殊槽位")
-			return false
-		
-		hotbar_slots[slot_index] = all_items[item_index]
-		print("🎒 添加物品到快捷栏槽位", slot_index)
-		hotbar_changed.emit()
-		return true
-	return false
-
-# 从快捷栏移除物品
-func remove_from_hotbar(slot_index: int):
-	if slot_index >= 0 and slot_index < hotbar_slots.size():
-		# 检查目标槽位是否是特殊槽位
-		if hotbar_slots[slot_index].get("is_special", false):
-			print("⚠️ 不能从特殊槽位移除物品")
-			return false
-		
-		hotbar_slots[slot_index] = null
-		print("🎒 从快捷栏移除槽位", slot_index)
-		hotbar_changed.emit()
-		return true
-	return false
-
-# 交换快捷栏物品
-func swap_hotbar_items(slot_a: int, slot_b: int):
-	if slot_a >= 0 and slot_a < hotbar_slots.size() and slot_b >= 0 and slot_b < hotbar_slots.size():
-		# 检查是否涉及特殊槽位
-		if hotbar_slots[slot_a].get("is_special", false) or hotbar_slots[slot_b].get("is_special", false):
-			print("⚠️ 不能交换特殊槽位")
-			return false
-		
-		var temp = hotbar_slots[slot_a]
-		hotbar_slots[slot_a] = hotbar_slots[slot_b]
-		hotbar_slots[slot_b] = temp
-		print("🔄 交换快捷栏槽位", slot_a, "和", slot_b)
-		hotbar_changed.emit()
-		return true
-	return false
-
-# 获取所有物品（用于完整物品面板）
-func get_all_items():
+func get_all_items() -> Array:
+	# 返回所有物品：基础颜色 + 自定义颜色
+	var all_items = []
+	all_items.append_array(base_items)
+	all_items.append_array(custom_items)
 	return all_items
 
-# 获取快捷栏
-func get_hotbar():
-	return hotbar_slots
+func get_hotbar() -> Array:
+	return hotbar
 
-# 获取当前选中槽位索引
-func get_selected_slot_index():
-	return hotbar_selected_index
+func get_selected_slot_index() -> int:
+	return selected_slot
 
-# 获取特殊槽位索引（最后一个槽位）
-func get_special_slot_index():
-	return hotbar_slots.size() - 1
+func get_selected_item():
+	if selected_slot >= 0 and selected_slot < hotbar.size():
+		return hotbar[selected_slot]
+	return null
+
+func get_selected_color() -> Color:
+	var item = get_selected_item()
+	if item and item.has("color"):
+		return item.color
+	return Color.WHITE
+
+func select_slot(slot_index: int):
+	if slot_index >= 0 and slot_index < hotbar.size():
+		# 检查是否是特殊槽位，特殊槽位不能被选中
+		if hotbar[slot_index].get("is_special", false):
+			print("⚠️ 不能选择特殊槽位")
+			return
+		
+		selected_slot = slot_index
+		print("🎯 选择快捷栏槽位", slot_index)
+		selected_slot_changed.emit()
+
+func select_next_slot():
+	var next_slot = (selected_slot + 1) % hotbar.size()
+	# 跳过特殊槽位
+	if hotbar[next_slot].get("is_special", false):
+		next_slot = (next_slot + 1) % hotbar.size()
+	select_slot(next_slot)
+
+func select_previous_slot():
+	var prev_slot = (selected_slot - 1 + hotbar.size()) % hotbar.size()
+	# 跳过特殊槽位
+	if hotbar[prev_slot].get("is_special", false):
+		prev_slot = (prev_slot - 1 + hotbar.size()) % hotbar.size()
+	select_slot(prev_slot)
+
+func add_to_hotbar(item_index: int, hotbar_slot: int):
+	var all_items = get_all_items()
+	if item_index >= 0 and item_index < all_items.size():
+		if hotbar_slot >= 0 and hotbar_slot < hotbar.size():
+			# 检查目标槽位是否是特殊槽位
+			if hotbar[hotbar_slot].get("is_special", false):
+				print("⚠️ 不能替换特殊槽位")
+				return
+			
+			hotbar[hotbar_slot] = all_items[item_index].duplicate()
+			print("✅ 添加到快捷栏槽位", hotbar_slot)
+			hotbar_changed.emit()
+
+func add_custom_color(color: Color, color_name: String = "自定义颜色"):
+	var custom_item = {
+		"item_name": color_name,
+		"color": color,
+		"is_custom": true
+	}
+	custom_items.append(custom_item)
+	print("🎨 添加自定义颜色:", color_name, color)
+	
+	# 如果快捷栏有特殊槽位，可以自动添加
+	hotbar_changed.emit()
+
+func update_custom_color(item_index: int, new_color: Color):
+	var all_items = get_all_items()
+	if item_index >= 0 and item_index < all_items.size():
+		var item = all_items[item_index]
+		if item.get("is_custom", false):
+			# 找到在custom_items中的实际索引
+			var base_count = base_items.size()
+			if item_index >= base_count:
+				var custom_index = item_index - base_count
+				if custom_index < custom_items.size():
+					custom_items[custom_index].color = new_color
+					print("🎨 更新自定义颜色:", custom_index, " -> ", new_color)
+					
+					# 更新快捷栏中对应的物品
+					for i in range(hotbar.size()):
+						var hotbar_item = hotbar[i]
+						if hotbar_item.get("is_custom", false) and hotbar_item.get("item_name") == item.item_name:
+							hotbar[i].color = new_color
+					
+					hotbar_changed.emit()
+
+func remove_item(item_index: int):
+	var all_items = get_all_items()
+	if item_index >= 0 and item_index < all_items.size():
+		var item = all_items[item_index]
+		if item.get("is_custom", false):
+			# 找到在custom_items中的实际索引
+			var base_count = base_items.size()
+			if item_index >= base_count:
+				var custom_index = item_index - base_count
+				if custom_index < custom_items.size():
+					var removed_item = custom_items[custom_index]
+					custom_items.remove_at(custom_index)
+					print("🗑️ 删除自定义颜色:", removed_item.item_name)
+					
+					# 从快捷栏中移除该物品（如果存在）
+					for i in range(hotbar.size()):
+						var hotbar_item = hotbar[i]
+						if hotbar_item.get("is_custom", false) and hotbar_item.get("item_name") == removed_item.item_name:
+							# 替换为第一个基础颜色（白色）
+							hotbar[i] = base_items[0].duplicate()
+					
+					hotbar_changed.emit()
+
+# 信号定义
+signal hotbar_changed
+signal selected_slot_changed
