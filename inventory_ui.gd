@@ -1,19 +1,18 @@
 extends CanvasLayer
-# MC风格快捷栏UI - 优化性能版本
+# 快捷栏UI - 修复第9槽位和面板问题
 
 class_name InventoryUI
 
 @onready var inventory_system = $"../InventorySystem"
 @onready var hotbar_container = $HotbarContainer
 
-var hotbar_slots = []  # 存储实际的槽位UI
-var selected_slot_indicator = null
+var hotbar_slots = []
 var hotbar_rect: Rect2 = Rect2()
-var is_resizing = false  # 防抖标志
+var current_selected_index = -1
 
 func _ready():
-	print("🎒 MC风格快捷栏UI初始化")
-	layer = 10  # 降低层级，避免性能问题
+	print("🎒 快捷栏UI初始化")
+	layer = 10
 	
 	# 初始化组件
 	initialize_hotbar()
@@ -25,7 +24,7 @@ func _ready():
 		if inventory_system.has_signal("selected_slot_changed"):
 			inventory_system.selected_slot_changed.connect(_on_selected_slot_changed)
 	
-	print("✅ MC风格快捷栏UI初始化完成")
+	print("✅ 快捷栏UI初始化完成")
 
 func initialize_hotbar():
 	# 清空现有槽位
@@ -43,9 +42,6 @@ func initialize_hotbar():
 		hotbar_container.add_child(slot)
 		hotbar_slots.append(slot)
 	
-	# 创建选中指示器
-	create_selection_indicator()
-	
 	# 初始调整位置
 	adjust_hotbar_position()
 	
@@ -55,24 +51,24 @@ func initialize_hotbar():
 	_on_hotbar_changed()
 
 func create_hotbar_slot(slot_index: int) -> Control:
-	# 创建槽位容器 - 使用固定大小
+	# 创建槽位容器
 	var slot_container = Control.new()
-	slot_container.custom_minimum_size = Vector2(44, 44)
-	slot_container.size = Vector2(44, 44)
+	slot_container.custom_minimum_size = Vector2(48, 48)
+	slot_container.size = Vector2(48, 48)
 	slot_container.name = "HotbarSlot_%d" % slot_index
 	
-	# 外部边框 - 深灰色
+	# 外部边框 - 默认深灰色
 	var border = ColorRect.new()
-	border.color = Color(0.15, 0.15, 0.15, 1.0)
-	border.size = Vector2(44, 44)
+	border.color = Color(0.2, 0.2, 0.2, 1.0)
+	border.size = Vector2(48, 48)
 	border.position = Vector2(0, 0)
 	border.name = "Border"
 	slot_container.add_child(border)
 	
-	# 内部背景 - 浅灰色
+	# 内部背景
 	var bg = ColorRect.new()
-	bg.color = Color(0.25, 0.25, 0.25, 0.9)
-	bg.size = Vector2(40, 40)
+	bg.color = Color(0.3, 0.3, 0.3, 0.9)
+	bg.size = Vector2(44, 44)
 	bg.position = Vector2(2, 2)
 	bg.name = "Background"
 	slot_container.add_child(bg)
@@ -80,7 +76,7 @@ func create_hotbar_slot(slot_index: int) -> Control:
 	# 颜色显示方块
 	var color_display = ColorRect.new()
 	color_display.name = "ColorDisplay"
-	color_display.size = Vector2(36, 36)
+	color_display.size = Vector2(40, 40)
 	color_display.position = Vector2(4, 4)
 	color_display.visible = false
 	slot_container.add_child(color_display)
@@ -91,22 +87,22 @@ func create_hotbar_slot(slot_index: int) -> Control:
 		dots_label.text = "..."
 		dots_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		dots_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		dots_label.size = Vector2(36, 36)
+		dots_label.size = Vector2(40, 40)
 		dots_label.position = Vector2(4, 4)
 		dots_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.8))
-		dots_label.add_theme_font_size_override("font_size", 20)
+		dots_label.add_theme_font_size_override("font_size", 24)
 		dots_label.name = "DotsLabel"
 		slot_container.add_child(dots_label)
 		
 		# 特殊槽位样式
-		bg.color = Color(0.3, 0.3, 0.3, 0.9)
+		bg.color = Color(0.35, 0.35, 0.35, 0.9)
 		color_display.visible = true
-		color_display.color = Color(0.35, 0.35, 0.35, 0.7)
+		color_display.color = Color(0.4, 0.4, 0.4, 0.7)
 	
 	# 透明触摸区域
 	var touch_area = ColorRect.new()
 	touch_area.color = Color(0, 0, 0, 0)
-	touch_area.size = Vector2(44, 44)
+	touch_area.size = Vector2(48, 48)
 	touch_area.position = Vector2(0, 0)
 	touch_area.name = "TouchArea"
 	touch_area.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -117,53 +113,23 @@ func create_hotbar_slot(slot_index: int) -> Control:
 	
 	return slot_container
 
-func create_selection_indicator():
-	if selected_slot_indicator:
-		selected_slot_indicator.queue_free()
-	
-	# 使用StyleBoxFlat创建边框
-	var stylebox = StyleBoxFlat.new()
-	stylebox.bg_color = Color(0, 0, 0, 0)
-	stylebox.border_color = Color(1, 1, 1, 1.0)
-	stylebox.border_width_left = 2
-	stylebox.border_width_top = 2
-	stylebox.border_width_right = 2
-	stylebox.border_width_bottom = 2
-	
-	selected_slot_indicator = Panel.new()
-	selected_slot_indicator.name = "SelectionIndicator"
-	selected_slot_indicator.size = Vector2(48, 48)
-	selected_slot_indicator.add_theme_stylebox_override("panel", stylebox)
-	selected_slot_indicator.visible = false
-	
-	hotbar_container.add_child(selected_slot_indicator)
-	hotbar_container.move_child(selected_slot_indicator, 0)
-
 func adjust_hotbar_position():
-	if is_resizing:
+	# 获取视口大小
+	var viewport = get_viewport()
+	if not viewport:
 		return
 	
-	is_resizing = true
-	
-	# 延迟执行，避免频繁调用
-	await get_tree().create_timer(0.1).timeout
-	
-	if not get_viewport() or not is_inside_tree():
-		is_resizing = false
-		return
-	
-	var viewport_size = get_viewport().get_visible_rect().size
+	var viewport_size = viewport.get_visible_rect().size
 	if viewport_size.x <= 0 or viewport_size.y <= 0:
-		is_resizing = false
 		return
 	
-	# 计算快捷栏总宽度
-	var hotbar_width = 44 * 9
-	var hotbar_height = 44
+	# 计算快捷栏总宽度（9个槽位 * 48像素）
+	var hotbar_width = 48 * 9
+	var hotbar_height = 48
 	
-	# 计算位置：屏幕底部中央，上移一些
+	# 计算位置：屏幕底部中央
 	var x_pos = (viewport_size.x - hotbar_width) / 2
-	var y_pos = viewport_size.y - hotbar_height - 60
+	var y_pos = viewport_size.y - hotbar_height - 40
 	
 	# 确保不会超出屏幕
 	x_pos = clamp(x_pos, 10, viewport_size.x - hotbar_width - 10)
@@ -173,11 +139,6 @@ func adjust_hotbar_position():
 	
 	# 重新计算触摸区域
 	calculate_hotbar_rect()
-	
-	# 更新选中框位置
-	update_selection_indicator()
-	
-	is_resizing = false
 
 func calculate_hotbar_rect():
 	if hotbar_slots.size() == 0:
@@ -186,7 +147,7 @@ func calculate_hotbar_rect():
 	var container_global_pos = hotbar_container.get_global_position()
 	hotbar_rect = Rect2(
 		container_global_pos,
-		Vector2(44 * 9, 44)
+		Vector2(48 * 9, 48)
 	)
 	
 	# 扩展触摸区域
@@ -208,37 +169,65 @@ func update_hotbar_display():
 		
 		if item:
 			if item.get("is_special", false):
-				bg.color = Color(0.3, 0.3, 0.3, 0.9)
+				# 特殊槽位
+				bg.color = Color(0.35, 0.35, 0.35, 0.9)
 				if color_display:
 					color_display.visible = true
-					color_display.color = Color(0.35, 0.35, 0.35, 0.7)
+					color_display.color = Color(0.4, 0.4, 0.4, 0.7)
 				if dots_label:
 					dots_label.visible = true
 			else:
+				# 正常物品槽位 - 显示颜色
 				if color_display:
 					var item_color = item.get("color")
 					if item_color:
 						color_display.color = item_color
 						color_display.visible = true
-				bg.color = Color(0.25, 0.25, 0.25, 0.9)
+				bg.color = Color(0.3, 0.3, 0.3, 0.9)
 				if dots_label:
 					dots_label.visible = false
 		else:
+			# 空槽位
 			if color_display:
 				color_display.visible = false
-			bg.color = Color(0.25, 0.25, 0.25, 0.9)
+			bg.color = Color(0.3, 0.3, 0.3, 0.9)
 			if dots_label:
 				dots_label.visible = false
 
 func update_selection_indicator():
-	if not selected_slot_indicator or not inventory_system:
+	if not inventory_system:
 		return
 	
 	var selected_index = inventory_system.get_selected_slot_index()
-	if selected_index < hotbar_slots.size():
-		var slot_container = hotbar_slots[selected_index]
-		selected_slot_indicator.position = slot_container.position - Vector2(2, 2)
-		selected_slot_indicator.visible = true
+	
+	# 如果选中索引没有变化，直接返回
+	if selected_index == current_selected_index:
+		return
+	
+	print("🔄 更新选中槽位: 从", current_selected_index, " 到", selected_index)
+	
+	# 重置之前选中的槽位边框颜色
+	if current_selected_index >= 0 and current_selected_index < hotbar_slots.size():
+		var previous_slot = hotbar_slots[current_selected_index]
+		var previous_border = previous_slot.get_node("Border") as ColorRect
+		if previous_border:
+			previous_border.color = Color(0.2, 0.2, 0.2, 1.0)  # 恢复默认深灰色
+			print("🔄 恢复槽位", current_selected_index, "的边框颜色")
+	
+	# 更新当前选中的槽位边框颜色
+	if selected_index >= 0 and selected_index < hotbar_slots.size():
+		var current_slot = hotbar_slots[selected_index]
+		var current_border = current_slot.get_node("Border") as ColorRect
+		if current_border:
+			current_border.color = Color(1, 1, 1, 1.0)  # 设置为白色边框
+			print("✅ 设置槽位", selected_index, "的边框为白色")
+			
+			# 检查是否是第9个槽位
+			if selected_index == 8:
+				print("🎯 第9个槽位(特殊槽位)已被选中")
+	
+	# 更新当前选中索引
+	current_selected_index = selected_index
 
 func _on_hotbar_changed():
 	update_hotbar_display()
@@ -248,38 +237,28 @@ func _on_selected_slot_changed():
 
 func _on_hotbar_slot_input(slot_index: int, event: InputEvent):
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_show_touch_feedback(slot_index)
+		print("🖱️ 点击槽位:", slot_index)
 		_process_slot_click(slot_index)
 		get_viewport().set_input_as_handled()
 	
 	if event is InputEventScreenTouch and event.pressed:
-		_show_touch_feedback(slot_index)
+		print("👆 触摸槽位:", slot_index)
 		_process_slot_click(slot_index)
 		get_viewport().set_input_as_handled()
 
-func _show_touch_feedback(slot_index: int):
-	if slot_index < hotbar_slots.size():
-		var slot_container = hotbar_slots[slot_index]
-		var border = slot_container.get_node("Border") as ColorRect
-		
-		if not border:
-			return
-		
-		# 简单的点击反馈，不使用tween避免累积
-		var original_color = border.color
-		border.color = Color(0.4, 0.4, 0.4, 1.0)
-		
-		# 0.2秒后恢复颜色
-		get_tree().create_timer(0.2).timeout.connect(func():
-			if border and is_instance_valid(border):
-				border.color = original_color
-		)
-
 func _process_slot_click(slot_index: int):
+	print("🎯 处理槽位点击:", slot_index)
 	emit_signal("hotbar_slot_clicked", slot_index)
 	
-	if slot_index != 8 and inventory_system:
+	# 对于所有槽位（包括第9个），都调用select_slot来触发选中反馈
+	if inventory_system:
+		print("📞 调用inventory_system.select_slot(", slot_index, ")")
 		inventory_system.select_slot(slot_index)
+
+# 窗口大小变化时调整位置
+func _notification(what):
+	if what == NOTIFICATION_WM_SIZE_CHANGED:
+		call_deferred("adjust_hotbar_position")
 
 # 外部接口
 func is_point_in_hotbar_area(point: Vector2) -> bool:
@@ -300,6 +279,7 @@ func process_hotbar_input(event: InputEvent) -> bool:
 				return true
 			KEY_9:
 				emit_signal("hotbar_slot_clicked", 8)
+				inventory_system.select_slot(8)  # 也选择第9个槽位
 				return true
 			KEY_E:
 				inventory_system.select_next_slot()
@@ -308,11 +288,6 @@ func process_hotbar_input(event: InputEvent) -> bool:
 				inventory_system.select_previous_slot()
 				return true
 	return false
-
-# 屏幕大小变化时调整位置（带防抖）
-func _notification(what):
-	if what == NOTIFICATION_WM_SIZE_CHANGED and not is_resizing:
-		call_deferred("adjust_hotbar_position")
 
 # 信号定义
 signal hotbar_slot_clicked(slot_index: int)
