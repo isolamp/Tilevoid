@@ -1,43 +1,32 @@
-[gd_scene load_steps=7 format=3 uid="uid://dwp4bwvnu3v5p"]
+[gd_scene load_steps=10 format=3 uid="uid://dwp4bwvnu3v5p"]
 
-[ext_resource type="Script" path="res://main.gd" id="1_8wvpc"]
-[ext_resource type="Script" path="res://tile_grid.gd" id="2_9yq4a"]
-[ext_resource type="Script" path="res://background.gd" id="3_2sx7r"]
-[ext_resource type="Script" path="res://stars.gd" id="4_5tq6b"]
-[ext_resource type="Script" path="res://character.gd" id="5_3rq8d"]
-[ext_resource type="Script" path="res://camera_2d.gd" id="6_7mz9f"]
-[ext_resource type="Script" path="res://virtual_joystick.gd" id="7_1kx2g"]
+[ext_resource type="Script" path="res://main.gd" id="1"]
+[ext_resource type="Script" path="res://tile_grid.gd" id="2"]
+[ext_resource type="Script" path="res://character.gd" id="3"]
+[ext_resource type="Script" path="res://camera_2d.gd" id="4"]
+[ext_resource type="Script" path="res://virtual_joystick.gd" id="5"]
+[ext_resource type="Script" path="res://background.gd" id="6"]
+[ext_resource type="Script" path="res://stars.gd" id="7"]
+[ext_resource type="Script" path="res://inventory.gd" id="8"]
+[ext_resource type="Script" path="res://inventory_ui.gd" id="9"]
+[ext_resource type="Script" path="res://inventory_panel.gd" id="10"]
 
 [node name="Main" type="Node2D"]
-script = ExtResource("1_8wvpc")
+script = ExtResource("1")
 
-[node name="Background" type="CanvasLayer" parent="."]
-script = ExtResource("3_2sx7r")
-layer = -100
-
-[node name="Stars" type="Node2D" parent="."]
-script = ExtResource("4_5tq6b")
-z_index = -5
-stars_per_row = 20
-stars_per_column = 15
-min_star_size = 1.0
-max_star_size = 3.0
-min_brightness = 0.3
-max_brightness = 1.0
-min_blink_speed = 0.5
-max_blink_speed = 2.0
-grid_margin = 50.0
+[node name="InventorySystem" type="Node" parent="."]
+script = ExtResource("8")
 
 [node name="TileGrid" type="Node2D" parent="."]
-script = ExtResource("2_9yq4a")
+script = ExtResource("2")
 position = Vector2(0, 0)
-tile_size = 128
+tile_size = 100
 tile_color = Color(0.7, 0.7, 0.7, 1)
 border_color = Color(0.5, 0.5, 0.5, 1)
 z_index = 0
 
 [node name="Character" type="Sprite2D" parent="."]
-script = ExtResource("5_3rq8d")
+script = ExtResource("3")
 position = Vector2(0, 0)
 scale = Vector2(1, 1)
 texture = null
@@ -45,7 +34,7 @@ centered = true
 z_index = 10
 
 [node name="Camera2D" type="Camera2D" parent="."]
-script = ExtResource("6_7mz9f")
+script = ExtResource("4")
 current = true
 position = Vector2(0, 0)
 zoom = Vector2(1.5, 1.5)
@@ -54,13 +43,25 @@ limit_top = -10000000
 limit_right = 10000000
 limit_bottom = 10000000
 
+[node name="Background" type="ColorRect" parent="Camera2D"]
+script = ExtResource("6")
+size = Vector2(5000, 5000)
+position = Vector2(-2500, -2500)
+color = Color(0.02, 0.03, 0.1, 1)
+z_index = -100
+
+[node name="Stars" type="Node2D" parent="Camera2D"]
+script = ExtResource("7")
+position = Vector2(0, 0)
+z_index = -50
+
 [node name="UI" type="CanvasLayer" parent="."]
-layer = 1
+layer = 100
 follow_viewport_enable = true
 
 [node name="VirtualJoystick" type="Control" parent="UI"]
-script = ExtResource("7_1kx2g")
-position = Vector2(20, -380)  # 初始位置，将在运行时调整
+script = ExtResource("5")
+position = Vector2(20, -380)
 size = Vector2(360, 360)
 anchor_left = 0.0
 anchor_top = 1.0
@@ -78,3 +79,86 @@ max_radius = 80.0
 outer_color = Color(0.2, 0.2, 0.2, 0.7)
 inner_color = Color(0.9, 0.9, 0.9, 0.9)
 active_color = Color(0.4, 0.8, 1, 0.9)
+
+[node name="InventoryUI" type="CanvasLayer" parent="."]
+script = ExtResource("9")
+layer = 150
+follow_viewport_enable = true
+
+[node name="HotbarContainer" type="HBoxContainer" parent="InventoryUI"]
+position = Vector2(200, -100)
+size = Vector2(540, 60)
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -270
+offset_top = -100
+offset_right = 270
+offset_bottom = -40
+alignment = 1
+
+[node name="FullInventoryPanel" type="Panel" parent="InventoryUI"]
+visible = false
+position = Vector2(100, 100)
+size = Vector2(400, 500)
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -200
+offset_top = -250
+offset_right = 200
+offset_bottom = 250
+theme = null
+
+[node name="ScrollContainer" type="ScrollContainer" parent="InventoryUI/FullInventoryPanel"]
+anchor_left = 0.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 0.9
+offset_left = 10
+offset_top = 10
+offset_right = -10
+offset_bottom = -50
+
+[node name="VBoxContainer" type="VBoxContainer" parent="InventoryUI/FullInventoryPanel/ScrollContainer"]
+anchor_left = 0.0
+anchor_top = 0.0
+anchor_right = 1.0
+anchor_bottom = 0.0
+offset_left = 0
+offset_top = 0
+offset_right = 0
+offset_bottom = 0
+
+[node name="AddColorButton" type="Button" parent="InventoryUI/FullInventoryPanel"]
+position = Vector2(150, 460)
+size = Vector2(100, 30)
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -50
+offset_top = -35
+offset_right = 50
+offset_bottom = -5
+text = "添加颜色"
+
+[node name="ColorPickerPanel" type="Panel" parent="InventoryUI"]
+visible = false
+position = Vector2(100, 100)
+size = Vector2(300, 300)
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -150
+offset_top = -150
+offset_right = 150
+offset_bottom = 150
+
+[node name="InventoryPanel" type="CanvasLayer" parent="."]
+script = ExtResource("10")
+layer = 200
+follow_viewport_enable = true

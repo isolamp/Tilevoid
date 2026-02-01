@@ -32,10 +32,10 @@ func _ready():
 		print("⚠️ 贴图文件不存在，使用默认颜色")
 		modulate = Color(1, 0.5, 0)
 	
-	# 设置初始缩放（角色大小96px）
+	# 设置初始缩放（角色大小80px，从96px改为80px）
 	if texture:
 		var texture_size = texture.get_size()
-		var target_scale = 96.0 / texture_size.x
+		var target_scale = 80.0 / texture_size.x
 		scale = Vector2(target_scale, target_scale)
 	
 	z_index = 10
