@@ -1,183 +1,101 @@
 extends Node2D
 
 @onready var tile_grid = $TileGrid
+# 假设这些节点原本在场景树中，我们通过变量获取它们
+@onready var background_node = $Background
+@onready var stars_node = $Stars
+@onready var meteors_node = $Meteors
+
 var tile_types
 var inventory
+var inventory_layer: CanvasLayer # UI 层 (在上)
+var background_layer: CanvasLayer # 背景层 (在下)
 var input_handler
 var character
-var joystick_manager
+var player_camera: Camera2D
 
 func _ready():
-	print("🎮 游戏启动 - 简洁版（无相机控制器）")
-	
-	# 初始化所有系统
+	print("🎮 启动：多层画布系统")
 	init_core_systems()
 	init_character_system()
 	connect_character_to_input()
-	
-	print_status()
 
 func init_core_systems():
-	print("🔧 初始化核心系统...")
-	
-	# 瓷砖类型系统
+	# 1. 初始化瓷砖类型
 	tile_types = Node.new()
 	tile_types.set_script(load("res://tile_types.gd"))
 	add_child(tile_types)
 	tile_types.name = "TileTypes"
-	print("✅ 瓷砖类型系统")
+
+	# 2. 创建背景层 (Layer -100，确保在所有物体之下)
+	background_layer = CanvasLayer.new()
+	background_layer.layer = -100
+	add_child(background_layer)
 	
-	# 物品栏系统
+	# 将背景相关节点移动到背景层，这样它们就自动跟随相机了
+	if background_node: background_node.reparent(background_layer)
+	if stars_node: stars_node.reparent(background_layer)
+	if meteors_node: meteors_node.reparent(background_layer)
+
+	# 3. 创建 UI 层 (Layer 100，确保在所有物体之上)
+	inventory_layer = CanvasLayer.new()
+	inventory_layer.layer = 100
+	add_child(inventory_layer)
+
 	inventory = Node2D.new()
 	inventory.set_script(load("res://inventory.gd"))
-	add_child(inventory)
+	inventory_layer.add_child(inventory) # 挂载到 UI 层
 	inventory.name = "Inventory"
-	print("✅ 物品栏系统")
-	
-	# 输入系统
+
+	# 4. 输入处理器
 	var platform = OS.get_name()
-	var is_mobile = platform in ["Android", "iOS"]
-	
-	if is_mobile:
-		print("📱 移动平台，使用触摸输入")
+	if platform in ["Android", "iOS"]:
 		input_handler = Node.new()
 		input_handler.set_script(load("res://touch_input.gd"))
-		add_child(input_handler)
-		input_handler.name = "TouchInput"
-		input_handler.tile_grid = tile_grid
-		input_handler.inventory = inventory
 	else:
-		print("💻 桌面平台，使用鼠标输入")
 		input_handler = Node.new()
 		input_handler.set_script(load("res://mouse_input.gd"))
-		add_child(input_handler)
-		input_handler.name = "MouseInput"
-		input_handler.tile_grid = tile_grid
-		input_handler.inventory = inventory
+	add_child(input_handler)
 	
-	print("✅ 输入系统")
-	
-	# 连接物品栏
-	if inventory and inventory.has_method("setup"):
+	input_handler.tile_grid = tile_grid
+	input_handler.inventory = inventory
+
+	if inventory.has_method("setup"):
 		inventory.setup(tile_types, tile_grid)
-		print("✅ 物品栏已连接")
-	
-	# 连接瓷砖网格
-	if tile_grid and tile_grid.has_method("set_tile_types_node"):
+	if tile_grid.has_method("set_tile_types_node"):
 		tile_grid.set_tile_types_node(tile_types)
-		print("✅ 瓷砖网格已连接")
 
 func init_character_system():
-	print("👤 初始化角色系统...")
-	
-	character = Sprite2D.new()
+	# 创建物理角色
+	character = CharacterBody2D.new()
 	character.set_script(load("res://character.gd"))
 	character.name = "Character"
 	add_child(character)
-	print("✅ 角色控制器")
-	
-	var platform = OS.get_name()
-	var is_mobile = platform in ["Android", "iOS"]
-	
-	if is_mobile:
-		joystick_manager = CanvasLayer.new()
-		joystick_manager.set_script(load("res://joystick_manager.gd"))
-		joystick_manager.name = "JoystickManager"
-		add_child(joystick_manager)
-		print("✅ 摇杆管理器")
-		
-		if joystick_manager and joystick_manager.has_method("get_joystick"):
-			var joystick = joystick_manager.get_joystick()
-			if joystick and character.has_method("setup_systems"):
-				character.setup_systems(tile_grid, joystick)
-				print("✅ 角色已连接到瓷砖网格和摇杆")
-	else:
-		if character and character.has_method("setup_systems"):
-			character.setup_systems(tile_grid, null)
-			print("✅ 角色已连接到瓷砖网格（键盘控制）")
-	
-	if character:
-		character.visible = true
-		print("👁️ 角色可见性:", character.visible)
 
-# 删除init_camera_system函数，彻底移除相机控制器
+	# 创建并配置相机
+	player_camera = Camera2D.new()
+	player_camera.position_smoothing_enabled = true
+	player_camera.position_smoothing_speed = 8.0
+	character.add_child(player_camera)
+	player_camera.make_current()
+
+	# 摇杆也需要放在 UI 层
+	var platform = OS.get_name()
+	if platform in ["Android", "iOS"]:
+		var joystick_manager = CanvasLayer.new()
+		joystick_manager.set_script(load("res://joystick_manager.gd"))
+		joystick_manager.layer = 110 # 比物品栏更高
+		add_child(joystick_manager)
+		character.setup_systems(tile_grid, joystick_manager.get_joystick())
+	else:
+		character.setup_systems(tile_grid, null)
 
 func connect_character_to_input():
-	if input_handler and character:
+	if input_handler:
 		input_handler.character = character
-		print("🔗 角色已连接到输入处理器")
-
-func print_status():
-	var line = "========================================"
-	
-	print("\n" + line)
-	print("🎮 游戏状态")
-	print(line)
-	
-	var platform = OS.get_name()
-	var platform_text = "桌面端" if platform not in ["Android", "iOS"] else "移动端"
-	print("📱 平台:", platform_text)
-	
-	if tile_grid and tile_grid.has_method("get_active_tile_count"):
-		var count = tile_grid.get_active_tile_count()
-		print("🧱 瓷砖数量:", count)
-	
-	if character:
-		print("🧍 角色: 已创建")
-		print("  位置:", character.position)
-		print("  可见:", character.visible)
-	else:
-		print("🧍 角色: 未创建")
-	
-	if joystick_manager:
-		print("🎮 摇杆管理器: 已创建")
-	
-	# 不再显示相机控制器信息
-	
-	print("\n" + line)
-	print("🎮 控制说明")
-	print(line)
-	
-	if platform in ["Android", "iOS"]:
-		print("📱 移动端控制:")
-		print("  双指捏合: 缩放（以角色为中心）")
-		print("  单指点击: 放置/破坏瓷砖")
-		print("  单指拖动: 连续放置")
-		print("  摇杆: 控制角色移动")
-		print("  点击物品栏: 选择颜色")
-	else:
-		print("💻 桌面端控制:")
-		print("  鼠标滚轮: 缩放")
-		print("  中键拖动: 移动视角")
-		print("  左键点击: 放置/破坏瓷砖")
-		print("  左键拖动: 连续放置")
-		print("  WASD/方向键: 控制角色移动")
-		print("  数字键1-9: 选择颜色")
-		print("  Tab键: 循环切换颜色")
-	
-	print("  显示/隐藏物品栏: F9")
-	print("  系统调试信息: F10")
-	print("  重置角色位置: R")
-	print("  退出游戏: ESC")
-	print(line)
 
 func _input(event):
 	if event is InputEventKey and event.pressed:
 		match event.keycode:
-			KEY_F9:
-				if inventory:
-					inventory.visible = not inventory.visible
-					if inventory.visible:
-						print("🎒 物品栏: 显示")
-					else:
-						print("🎒 物品栏: 隐藏")
-			KEY_F10:
-				print("🔧 系统调试信息:")
-				print("  瓷砖数量:", tile_grid.get_active_tile_count() if tile_grid else "N/A")
-				if character:
-					print("  角色位置:", character.position)
-					if "keyboard_input" in character:
-						print("  键盘输入:", character.get("keyboard_input"))
-			KEY_ESCAPE:
-				print("👋 游戏退出")
-				get_tree().quit()
+			KEY_F9: inventory.visible = not inventory.visible
+			KEY_ESCAPE: get_tree().quit()

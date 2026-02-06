@@ -1,10 +1,9 @@
-# mouse_input.gd - 鼠标输入处理器（整合物品栏控制）
-
+# mouse_input.gd - 修复相机偏移后的坐标转换
 extends Node
 
 @export var tile_grid = null
-@export var inventory = null  # 添加对物品栏的引用
-@export var character = null  # 添加对角色的引用
+@export var inventory = null
+@export var character = null
 var zoom_level: float = 1.0
 var min_zoom: float = 0.3
 var max_zoom: float = 5.0
@@ -22,8 +21,13 @@ var last_placed_pos: Vector2i = Vector2i.ZERO
 var min_place_distance: float = 0.5
 
 func _ready():
-    print("🖱️ 鼠标输入处理器初始化")
+    print("🖱️ 鼠标输入处理器初始化 (相机兼容版)")
     reset_view()
+
+# 新增：屏幕坐标转世界坐标
+func screen_to_world(screen_pos: Vector2) -> Vector2:
+    if not is_inside_tree(): return screen_pos
+    return get_viewport().get_canvas_transform().affine_inverse() * screen_pos
 
 func reset_view():
     zoom_level = 1.0
@@ -36,20 +40,20 @@ func reset_view():
 func update_tile_grid_view():
     if tile_grid:
         tile_grid.apply_view_settings(grid_offset, zoom_level)
-    
-    # 通知角色视图已更新
     if character:
         character.call_deferred("update_position_from_grid")
 
-func handle_mouse_click(world_pos: Vector2):
+func handle_mouse_click(screen_pos: Vector2):
     if not tile_grid:
         return
 
+    # 修复：转换为世界坐标
+    var world_pos = screen_to_world(screen_pos)
     var grid_pos = tile_grid.world_to_grid(world_pos)
 
     if tile_grid.has_tile_at(grid_pos):
         tile_grid.start_breaking(grid_pos)
-        breaking_start_pos = world_pos
+        breaking_start_pos = screen_pos
         is_breaking = true
         print("🔨 开始破坏瓷砖")
     else:
@@ -57,10 +61,12 @@ func handle_mouse_click(world_pos: Vector2):
         last_placed_pos = grid_pos
         print("🧱 放置瓷砖")
 
-func handle_mouse_drag(world_pos: Vector2):
+func handle_mouse_drag(screen_pos: Vector2):
     if not tile_grid or is_breaking:
         return
 
+    # 修复：转换为世界坐标
+    var world_pos = screen_to_world(screen_pos)
     var grid_pos = tile_grid.world_to_grid(world_pos)
 
     if tile_grid.has_tile_at(grid_pos):
@@ -71,11 +77,11 @@ func handle_mouse_drag(world_pos: Vector2):
         tile_grid.activate_tile(grid_pos)
         last_placed_pos = grid_pos
 
-func check_breaking_cancel(world_pos: Vector2):
+func check_breaking_cancel(screen_pos: Vector2):
     if not is_breaking or not tile_grid:
         return
 
-    var move_distance = world_pos.distance_to(breaking_start_pos)
+    var move_distance = screen_pos.distance_to(breaking_start_pos)
     var tile_size = tile_grid.get_scaled_tile_size()
 
     if move_distance > tile_size * 0.3:
@@ -84,15 +90,12 @@ func check_breaking_cancel(world_pos: Vector2):
         print("❌ 取消破坏（移动太远）")
 
 func _input(event):
-    # 物品栏控制
     if event is InputEventKey and event.pressed:
-        # 数字键1-9选择槽位
         if event.keycode >= KEY_1 and event.keycode <= KEY_9 and inventory:
             var index = event.keycode - KEY_1
             inventory.select_slot(index)
             get_viewport().set_input_as_handled()
             return
-        # Tab键循环切换
         elif event.keycode == KEY_TAB and inventory:
             if Input.is_key_pressed(KEY_SHIFT):
                 var prev_index = (inventory.current_selected - 1 + inventory.slots) % inventory.slots
@@ -102,14 +105,12 @@ func _input(event):
                 inventory.select_slot(next_index)
             get_viewport().set_input_as_handled()
             return
-        # 显示/隐藏物品栏
         elif event.keycode == KEY_F9 and inventory:
             inventory.visible = not inventory.visible
             inventory.queue_redraw()
             get_viewport().set_input_as_handled()
             return
 
-    # 鼠标按钮事件
     if event is InputEventMouseButton:
         if event.pressed:
             if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -124,7 +125,6 @@ func _input(event):
                 left_mouse_start_time = Time.get_ticks_msec()
                 mouse_pos = event.position
 
-                # 先检查是否点击了物品栏
                 if inventory and inventory.visible:
                     var slot_index = inventory.get_slot_at_position(event.position)
                     if slot_index >= 0:
@@ -132,11 +132,12 @@ func _input(event):
                         get_viewport().set_input_as_handled()
                         return
 
+                # 修复：计算初始网格位置时进行坐标转换
                 if tile_grid:
-                    last_placed_pos = tile_grid.world_to_grid(event.position)
-
-                if tile_grid:
-                    var grid_pos = tile_grid.world_to_grid(event.position)
+                    var world_pos = screen_to_world(event.position)
+                    var grid_pos = tile_grid.world_to_grid(world_pos)
+                    last_placed_pos = grid_pos
+                    
                     if tile_grid.has_tile_at(grid_pos):
                         tile_grid.start_breaking(grid_pos)
                         breaking_start_pos = event.position
@@ -152,19 +153,16 @@ func _input(event):
 
                 if time_diff < 300 and pos_diff < 20:
                     if is_breaking:
-                        if tile_grid and tile_grid.is_breaking and tile_grid.breaking_timer < tile_grid.breaking_time:
+                        if tile_grid and tile_grid.is_breaking:
                             tile_grid.reset_breaking()
-                            print("❌ 取消破坏（提前释放）")
                     else:
                         handle_mouse_click(event.position)
 
                 is_left_mouse_down = false
                 is_breaking = false
-
             elif event.button_index == MOUSE_BUTTON_MIDDLE:
                 is_dragging_view = false
 
-    # 鼠标移动事件
     elif event is InputEventMouseMotion:
         mouse_pos = event.position
 
@@ -173,17 +171,14 @@ func _input(event):
             grid_offset += drag_delta
             drag_start = event.position
             update_tile_grid_view()
-
         elif is_left_mouse_down:
             if is_breaking:
                 check_breaking_cancel(event.position)
             else:
                 handle_mouse_drag(event.position)
 
-    # 键盘事件
     elif event is InputEventKey and event.pressed:
         match event.keycode:
-            # 缩放控制
             KEY_EQUAL, KEY_PLUS:
                 zoom_level = clamp(zoom_level * 1.1, min_zoom, max_zoom)
                 update_tile_grid_view()
@@ -193,9 +188,6 @@ func _input(event):
             KEY_0:
                 zoom_level = 1.0
                 update_tile_grid_view()
-                print("🔍 重置缩放")
-
-            # 视角控制
             KEY_W, KEY_UP:
                 grid_offset.y -= 20
                 update_tile_grid_view()
@@ -208,30 +200,19 @@ func _input(event):
             KEY_D, KEY_RIGHT:
                 grid_offset.x += 20
                 update_tile_grid_view()
-
-            # 功能键
             KEY_F2:
-                if tile_grid:
-                    tile_grid.clear_all_tiles()
-                    print("🧹 清除所有瓷砖")
+                if tile_grid: tile_grid.clear_all_tiles()
             KEY_F5:
                 reset_view()
-                print("🔄 重置视图")
-            KEY_F11:
-                var window = get_window()
-                window.mode = Window.MODE_FULLSCREEN if window.mode != Window.MODE_FULLSCREEN else Window.MODE_WINDOWED
-            KEY_ESCAPE:
-                get_tree().quit()
-
-            # 其他功能
             KEY_SPACE:
                 if tile_grid:
-                    var grid_pos = tile_grid.world_to_grid(mouse_pos)
+                    # 修复：空格键放置也需要转换当前鼠标位置
+                    var world_pos = screen_to_world(mouse_pos)
+                    var grid_pos = tile_grid.world_to_grid(world_pos)
                     tile_grid.activate_tile(grid_pos)
             KEY_BACKSPACE:
                 if tile_grid:
-                    var grid_pos = tile_grid.world_to_grid(mouse_pos)
+                    # 修复：退格键删除也需要转换当前鼠标位置
+                    var world_pos = screen_to_world(mouse_pos)
+                    var grid_pos = tile_grid.world_to_grid(world_pos)
                     tile_grid.deactivate_tile(grid_pos, true)
-
-func _on_window_resized():
-    reset_view()
