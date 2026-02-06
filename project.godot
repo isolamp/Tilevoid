@@ -10,32 +10,15 @@ config_version=5
 
 [application]
 
-config/name="TileVoid"
-config/description="A tile-based exploration game"
+config/name="像素瓷砖"
 run/main_scene="res://main_scene.tscn"
 config/features=PackedStringArray("4.5")
+config/icon="res://icon.svg"
 
 [display]
 
-window/stretch/mode="viewport"
-window/stretch/aspect="expand"
-window/size/initial_width=1152
-window/size/initial_height=648
-window/size/fullscreen=true
-"#é»è®¤å¨å±window/size/always_on_top"=false
-
-[input]
-
-ui_accept={
-"deadzone": 0.5,
-"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":16777221,"physical_keycode":0,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
-]
-}
-ui_cancel={
-"deadzone": 0.5,
-"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":0,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":16777222,"physical_keycode":0,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
-]
-}
+window/size/viewport_width=1024
+window/size/viewport_height=768
 
 [rendering]
 

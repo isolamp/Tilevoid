@@ -1,184 +1,46 @@
-[gd_scene load_steps=9 format=3 uid="uid://dwp4bwvnu3v5p"]
+[gd_scene load_steps=5 format=3 uid="uid://dwp4bwvnu3v5p"]
 
-[ext_resource type="Script" path="res://main.gd" id="1"]
-[ext_resource type="Script" path="res://tile_grid.gd" id="2"]
-[ext_resource type="Script" path="res://character.gd" id="3"]
-[ext_resource type="Script" path="res://camera_2d.gd" id="4"]
-[ext_resource type="Script" path="res://virtual_joystick.gd" id="5"]
-[ext_resource type="Script" path="res://background.gd" id="6"]
-[ext_resource type="Script" path="res://stars.gd" id="7"]
-[ext_resource type="Script" path="res://inventory.gd" id="8"]
-[ext_resource type="Script" path="res://inventory_ui.gd" id="9"]
-[ext_resource type="Script" path="res://inventory_panel.gd" id="10"]
+[ext_resource type="Script" path="res://main.gd" id="1_js8jd"]
+[ext_resource type="Script" path="res://tile_grid.gd" id="2_ydsgv"]
+[ext_resource type="Script" path="res://background.gd" id="3_8s9f2"]
+[ext_resource type="Script" path="res://stars.gd" id="4_a9sf8"]
+[ext_resource type="Script" path="res://meteors.gd" id="5_jk3h7"]
 
 [node name="Main" type="Node2D"]
-script = ExtResource("1")
+script = ExtResource("1_js8jd")
 
-[node name="InventorySystem" type="Node" parent="."]
-script = ExtResource("8")
+[node name="Background" type="CanvasLayer" parent="."]
+script = ExtResource("3_8s9f2")
+layer = -100
+
+[node name="Stars" type="Node2D" parent="."]
+script = ExtResource("4_a9sf8")
+z_index = -5
+star_count = 150
+min_star_size = 1.0
+max_star_size = 2.5
+min_brightness = 0.4
+max_brightness = 1.0
+min_blink_speed = 0.3
+max_blink_speed = 1.5
+min_distance = 30.0
+
+[node name="Meteors" type="Node2D" parent="."]
+script = ExtResource("5_jk3h7")
+z_index = -4
+meteor_count = 3
+min_speed = 100.0
+max_speed = 200.0
+min_length = 50.0
+max_length = 120.0
+spawn_x_offset = 100.0
+min_spawn_delay = 1.5
+max_spawn_delay = 6.0
+max_vertical_angle = 15.0
 
 [node name="TileGrid" type="Node2D" parent="."]
-script = ExtResource("2")
-position = Vector2(0, 0)
-tile_size = 100
-tile_color = Color(0.7, 0.7, 0.7, 1)
-border_color = Color(0.5, 0.5, 0.5, 1)
+script = ExtResource("2_ydsgv")
+tile_size = 32
+tile_color = Color(0.9, 0.9, 0.9, 1)
+border_color = Color(0.7, 0.7, 0.7, 1)
 z_index = 0
-
-[node name="Character" type="Sprite2D" parent="."]
-script = ExtResource("3")
-position = Vector2(0, 0)
-scale = Vector2(1, 1)
-texture = null
-centered = true
-z_index = 10
-
-[node name="Camera2D" type="Camera2D" parent="."]
-script = ExtResource("4")
-current = true
-position = Vector2(0, 0)
-zoom = Vector2(1.5, 1.5)
-limit_left = -10000000
-limit_top = -10000000
-limit_right = 10000000
-limit_bottom = 10000000
-
-[node name="Background" type="ColorRect" parent="Camera2D"]
-script = ExtResource("6")
-size = Vector2(5000, 5000)
-position = Vector2(-2500, -2500)
-color = Color(0.02, 0.03, 0.1, 1)
-z_index = -100
-
-[node name="Stars" type="Node2D" parent="Camera2D"]
-script = ExtResource("7")
-position = Vector2(0, 0)
-z_index = -50
-
-[node name="UI" type="CanvasLayer" parent="."]
-layer = 100
-follow_viewport_enable = true
-
-[node name="VirtualJoystick" type="Control" parent="UI"]
-script = ExtResource("5")
-position = Vector2(20, -380)
-size = Vector2(360, 360)
-anchor_left = 0.0
-anchor_top = 1.0
-anchor_right = 0.0
-anchor_bottom = 1.0
-offset_left = 20
-offset_top = -380
-offset_right = 380
-offset_bottom = -20
-mouse_filter = 0
-outer_radius = 120.0
-inner_radius = 50.0
-dead_zone = 0.1
-max_radius = 80.0
-outer_color = Color(0.2, 0.2, 0.2, 0.7)
-inner_color = Color(0.9, 0.9, 0.9, 0.9)
-active_color = Color(0.4, 0.8, 1, 0.9)
-
-[node name="InventoryUI" type="CanvasLayer" parent="."]
-script = ExtResource("9")
-layer = 150
-follow_viewport_enable = true
-
-[node name="HotbarContainer" type="HBoxContainer" parent="InventoryUI"]
-position = Vector2(200, -100)
-size = Vector2(540, 60)
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -270
-offset_top = -100
-offset_right = 270
-offset_bottom = -40
-alignment = 1
-
-[node name="PanelBackground" type="ColorRect" parent="InventoryUI"]
-visible = false
-anchor_left = 0.0
-anchor_top = 0.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 0
-offset_top = 0
-offset_right = 0
-offset_bottom = 0
-color = Color(0, 0, 0, 0.5)
-mouse_filter = 2
-z_index = 0
-
-[node name="FullInventoryPanel" type="Panel" parent="InventoryUI"]
-visible = false
-position = Vector2(100, 100)
-size = Vector2(500, 600)
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -250
-offset_top = -300
-offset_right = 250
-offset_bottom = 300
-theme = null
-mouse_filter = 2
-z_index = 1
-
-[node name="CloseButtonContainer" type="Control" parent="InventoryUI/FullInventoryPanel"]
-position = Vector2(430, 0)
-size = Vector2(80, 80)
-anchor_left = 1.0
-anchor_top = 0.0
-anchor_right = 1.0
-anchor_bottom = 0.0
-offset_left = -80
-offset_top = 0
-offset_right = 0
-offset_bottom = 80
-mouse_filter = 0
-
-[node name="CloseButton" type="Button" parent="InventoryUI/FullInventoryPanel/CloseButtonContainer"]
-position = Vector2(10, 10)
-size = Vector2(60, 60)
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -30
-offset_top = -30
-offset_right = 30
-offset_bottom = 30
-text = "×"
-theme = null
-custom_fonts/font = null
-custom_font_sizes/font_size = 48
-flat = true
-
-[node name="ScrollContainer" type="ScrollContainer" parent="InventoryUI/FullInventoryPanel"]
-anchor_left = 0.0
-anchor_top = 0.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 10
-offset_top = 80  # 从60改为80，给关闭按钮留出更多空间
-offset_right = -10
-offset_bottom = -10
-
-[node name="VBoxContainer" type="VBoxContainer" parent="InventoryUI/FullInventoryPanel/ScrollContainer"]
-anchor_left = 0.0
-anchor_top = 0.0
-anchor_right = 1.0
-anchor_bottom = 0.0
-offset_left = 0
-offset_top = 0
-offset_right = 0
-offset_bottom = 0
-
-[node name="InventoryPanel" type="CanvasLayer" parent="."]
-script = ExtResource("10")
-layer = 200
-follow_viewport_enable = true

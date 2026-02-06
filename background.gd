@@ -1,8 +1,11 @@
-extends ColorRect
+extends CanvasLayer
 
 func _ready():
-	print("🎨 背景初始化")
-	color = Color(0.02, 0.03, 0.1, 1.0)
-	size = Vector2(5000, 5000)
-	position = Vector2(-2500, -2500)
-	z_index = -100
+	layer = -100
+	var bg = ColorRect.new()
+	bg.color = Color(0.02, 0.03, 0.1, 1.0)
+	bg.anchor_right = 1.0
+	bg.anchor_bottom = 1.0
+	bg.offset_right = 0
+	bg.offset_bottom = 0
+	add_child(bg)

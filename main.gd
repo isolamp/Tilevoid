@@ -1,140 +1,106 @@
 extends Node2D
-# 游戏主节点 - 修复信号连接
 
 @onready var tile_grid = $TileGrid
-@onready var character = $Character
-@onready var camera = $Camera2D
-@onready var joystick = $UI/VirtualJoystick
-@onready var inventory_system = $InventorySystem
-@onready var inventory_ui = $InventoryUI
-@onready var inventory_panel = $InventoryPanel
+# 假设这些节点原本在场景树中，我们通过变量获取它们
+@onready var background_node = $Background
+@onready var stars_node = $Stars
+@onready var meteors_node = $Meteors
+
+var tile_types
+var inventory
+var inventory_layer: CanvasLayer # UI 层 (在上)
+var background_layer: CanvasLayer # 背景层 (在下)
+var input_handler
+var character
+var player_camera: Camera2D
 
 func _ready():
-	print("🎮 游戏启动")
-	print("🧱 瓷砖大小: 100px")
-	print("🧍 角色大小: 80px")
-	print("📷 相机基础缩放: 1.5x")
-	print("🎒 MC式物品栏系统已加载")
-	print("🎨 8种基础颜色 + 自定义颜色")
+	print("🎮 启动：多层画布系统")
+	init_core_systems()
+	init_character_system()
+	connect_character_to_input()
 
-	call_deferred("_setup_game_systems")
+func init_core_systems():
+	# 1. 初始化瓷砖类型
+	tile_types = Node.new()
+	tile_types.set_script(load("res://tile_types.gd"))
+	add_child(tile_types)
+	tile_types.name = "TileTypes"
+	# --- 关键修复：在 setup 前强制加载数据 ---
+	if tile_types.has_method("load_protoset_data"):
+		tile_types.load_protoset_data()
 
-func _setup_game_systems():
-	print("🔗 初始化游戏系统...")
+	# 2. 创建背景层 (Layer -100，确保在所有物体之下)
+	background_layer = CanvasLayer.new()
+	background_layer.layer = -100
+	add_child(background_layer)
 
-	await get_tree().process_frame
+	# 将背景相关节点移动到背景层，这样它们就自动跟随相机了
+	if background_node: background_node.reparent(background_layer)
+	if stars_node: stars_node.reparent(background_layer)
+	if meteors_node: meteors_node.reparent(background_layer)
 
-	if tile_grid:
-		print("🧱 初始3x3瓷砖已放置于世界原点周围")
+	# 3. 创建 UI 层 (Layer 100，确保在所有物体之上)
+	inventory_layer = CanvasLayer.new()
+	inventory_layer.layer = 100
+	add_child(inventory_layer)
 
-	# 设置角色系统
-	if character and character.has_method("setup_systems"):
-		character.setup_systems(tile_grid, joystick)
+	inventory = Node2D.new()
+	inventory.set_script(load("res://inventory.gd"))
+	inventory_layer.add_child(inventory) # 挂载到 UI 层
+	inventory.name = "Inventory"
 
-	# 设置TileGrid的引用
-	if tile_grid and tile_grid.has_method("set_joystick_reference"):
-		tile_grid.set_joystick_reference(joystick)
+	# 4. 输入处理器
+	var platform = OS.get_name()
+	if platform in ["Android", "iOS"]:
+		input_handler = Node.new()
+		input_handler.set_script(load("res://touch_input.gd"))
+	else:
+		input_handler = Node.new()
+		input_handler.set_script(load("res://mouse_input.gd"))
+	add_child(input_handler)
 
-	if tile_grid and tile_grid.has_method("set_inventory_reference"):
-		tile_grid.set_inventory_reference(inventory_system)
-		print("🔗 TileGrid已连接物品栏系统")
+	input_handler.tile_grid = tile_grid
+	input_handler.inventory = inventory
 
-	if tile_grid and tile_grid.has_method("set_inventory_ui_reference"):
-		tile_grid.set_inventory_ui_reference(inventory_ui)
-		print("🔗 TileGrid已连接快捷栏UI")
+	if inventory.has_method("setup"):
+		inventory.setup(tile_types, tile_grid)
+	if tile_grid.has_method("set_tile_types_node"):
+		tile_grid.set_tile_types_node(tile_types)
 
-	# 设置相机跟随角色
-	if camera and camera.has_method("set_target"):
-		camera.set_target(character)
-		print("📷 相机跟随角色")
+func init_character_system():
+	# 创建物理角色
+	character = CharacterBody2D.new()
+	character.set_script(load("res://character.gd"))
+	character.name = "Character"
+	add_child(character)
 
-	# 连接UI信号
-	if inventory_ui:
-		inventory_ui.hotbar_slot_clicked.connect(_on_hotbar_slot_clicked)
-		print("🔗 连接快捷栏UI信号")
+	# 创建并配置相机
+	player_camera = Camera2D.new()
+	player_camera.position_smoothing_enabled = true
+	player_camera.position_smoothing_speed = 8.0
+	character.add_child(player_camera)
+	player_camera.make_current()
 
-	if inventory_panel:
-		# 连接面板信号 - 只连接存在的信号
-		inventory_panel.add_item_to_hotbar.connect(_on_add_item_to_hotbar)
-		print("🔗 连接添加物品到快捷栏信号")
-		
-		# 注意：delete_item_requested 信号已经被删除，所以不再连接
+	# 摇杆也需要放在 UI 层
+	var platform = OS.get_name()
+	if platform in ["Android", "iOS"]:
+		var joystick_manager = CanvasLayer.new()
+		joystick_manager.set_script(load("res://joystick_manager.gd"))
+		joystick_manager.layer = 110 # 比物品栏更高
+		add_child(joystick_manager)
+		# 确保摇杆节点已实例化
+		await get_tree().process_frame
+		character.setup_systems(tile_grid, joystick_manager.get_joystick())
+	else:
+		character.setup_systems(tile_grid, null)
 
-	print("✅ 所有系统初始化完成")
-
-func _on_hotbar_slot_clicked(slot_index: int):
-	print("🎯 主游戏: Hotbar槽位点击", slot_index)
-
-	# 第9个槽位是"..."特殊槽位，用于打开完整物品面板
-	if slot_index == 8:
-		if inventory_panel:
-			print("📦 打开/关闭物品面板")
-			var is_open = inventory_panel.toggle_panel()
-			print("📦 面板状态:", "打开" if is_open else "关闭")
-		else:
-			print("⚠️ 主游戏: InventoryPanel未找到")
-
-func _on_add_item_to_hotbar(item_index: int):
-	print("🎒 主游戏: 添加物品到快捷栏", item_index)
-
-	# 简单的实现：添加到第一个空槽位
-	var hotbar = inventory_system.get_hotbar()
-	for i in range(8):  # 只检查前8个槽位，最后一个槽位是特殊的
-		if not hotbar[i] or hotbar[i].get("is_special", false):
-			inventory_system.add_to_hotbar(item_index, i)
-			print("✅ 已添加到快捷栏槽位", i)
-			return
-
-	print("⚠️ 快捷栏已满")
+func connect_character_to_input():
+	if input_handler:
+		input_handler.character = character
 
 func _input(event):
-	# 快捷栏UI处理输入
-	if inventory_ui and inventory_ui.process_hotbar_input(event):
-		get_viewport().set_input_as_handled()
-		return
-
-	# 面板处理输入
-	if inventory_panel and inventory_panel.process_panel_input(event):
-		get_viewport().set_input_as_handled()
-		return
-
-	# 游戏全局输入
 	if event is InputEventKey and event.pressed:
 		match event.keycode:
-			KEY_F2:
-				if tile_grid:
-					tile_grid.clear_all_tiles()
-					print("🧹 清除所有非初始瓷砖")
-
-			KEY_F3:
-				if camera and camera.has_method("reset_zoom"):
-					camera.reset_zoom()
-			KEY_PLUS, KEY_EQUAL:
-				if camera and camera.has_method("zoom_in"):
-					camera.zoom_in()
-			KEY_MINUS:
-				if camera and camera.has_method("zoom_out"):
-					camera.zoom_out()
-
-			KEY_F9:
-				if joystick and joystick.has_method("toggle_visibility"):
-					joystick.toggle_visibility()
-					print("🎮 摇杆可见性切换")
-
-			KEY_I:
-				if inventory_panel:
-					inventory_panel.toggle_panel()
-
-			KEY_E:
-				if inventory_system:
-					inventory_system.select_next_slot()
-			KEY_Q:
-				if inventory_system:
-					inventory_system.select_previous_slot()
-
-			KEY_P:
-				if inventory_system and tile_grid:
-					var selected_color = inventory_system.get_selected_color()
-					print("🧪 测试放置瓷砖，颜色:", selected_color)
-					var grid_pos = tile_grid.world_to_grid(character.position)
-					tile_grid.activate_tile(grid_pos, selected_color)
+			KEY_F9: inventory.visible = not inventory.visible
+			KEY_ESCAPE: get_tree().quit()

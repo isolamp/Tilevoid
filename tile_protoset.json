@@ -1,0 +1,11 @@
+[
+    {"id": "tile_0", "color": "ffffff", "border": "999999", "hardness": 1.0},
+    {"id": "tile_1", "color": "cccccc", "border": "666666", "hardness": 1.5},
+    {"id": "tile_2", "color": "ff9999", "border": "990000", "hardness": 2.0},
+    {"id": "tile_3", "color": "ffcc99", "border": "994c00", "hardness": 2.0},
+    {"id": "tile_4", "color": "ffff99", "border": "999900", "hardness": 1.0},
+    {"id": "tile_5", "color": "99ff99", "border": "009900", "hardness": 1.2},
+    {"id": "tile_6", "color": "99ffff", "border": "009999", "hardness": 1.2},
+    {"id": "tile_7", "color": "9999ff", "border": "000099", "hardness": 1.8},
+    {"id": "tile_8", "color": "ff99ff", "border": "990099", "hardness": 2.5}
+]
