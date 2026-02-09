@@ -191,9 +191,6 @@ func _input(event):
 					var scale_factor = current_distance / last_pinch_distance
 					zoom_level = clamp(zoom_level * scale_factor, min_zoom, max_zoom)
 					
-					# 视角移动不需要转换，直接操作 offset
-					var center_offset = current_center - last_pinch_center
-					grid_offset += center_offset
 
 					last_pinch_distance = current_distance
 					last_pinch_center = current_center
