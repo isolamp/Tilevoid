@@ -1,4 +1,4 @@
-# touch_input.gd - 修复相机偏移后的坐标转换
+# touch_input.gd - 修复点击冲突，支持角色气泡检测
 extends Node
 
 @export var tile_grid = null
@@ -21,13 +21,11 @@ var last_placed_pos: Vector2i = Vector2i.ZERO
 var min_place_distance: float = 0.5
 
 func _ready():
-	print("📱 触摸输入处理器初始化 (相机兼容版)")
+	print("📱 触摸输入处理器初始化 (角色气泡兼容版)")
 	reset_view()
 
-# 新增辅助函数：将触摸坐标转换为世界坐标（考虑相机影响）
 func screen_to_world(screen_pos: Vector2) -> Vector2:
 	if not is_inside_tree(): return screen_pos
-	# 核心修复：使用画布变换的反矩阵来获取真实的世界位置
 	return get_viewport().get_canvas_transform().affine_inverse() * screen_pos
 
 func reset_view():
@@ -44,11 +42,26 @@ func update_tile_grid_view():
 	if character:
 		character.call_deferred("update_position_from_grid")
 
-func handle_single_tap(screen_pos: Vector2):
-	if not tile_grid:
-		return
+# 新增：检测点击是否命中角色
+func is_hitting_character(screen_pos: Vector2) -> bool:
+	if not character or not character.sprite: return false
+	var world_pos = screen_to_world(screen_pos)
+	# 将世界坐标转换为角色的本地坐标
+	var local_pos = character.to_local(world_pos)
+	# 根据 Sprite 的 Rect 进行碰撞检测
+	var s_size = character.sprite.get_rect().size * character.sprite.scale
+	var rect = Rect2(-s_size/2, s_size)
+	return rect.has_point(local_pos)
 
-	# 修复点：转换为世界坐标再计算网格
+func handle_single_tap(screen_pos: Vector2):
+	# 优先判定气泡逻辑
+	if is_hitting_character(screen_pos):
+		if character.has_method("_toggle_bubble"):
+			character._toggle_bubble()
+			return # 拦截，不再处理地块
+
+	if not tile_grid: return
+
 	var world_pos = screen_to_world(screen_pos)
 	var grid_pos = tile_grid.world_to_grid(world_pos)
 
@@ -56,61 +69,48 @@ func handle_single_tap(screen_pos: Vector2):
 		tile_grid.start_breaking(grid_pos)
 		breaking_start_pos = screen_pos
 		is_breaking = true
-		print("🔨 开始破坏瓷砖")
 	else:
 		tile_grid.activate_tile(grid_pos)
 		last_placed_pos = grid_pos
-		print("🧱 放置瓷砖")
 
 func handle_single_drag(screen_pos: Vector2):
-	if not tile_grid or is_breaking:
-		return
+	if not tile_grid or is_breaking: return
+	
+	# 如果正在打字，不处理拖动放置
+	if character and character.get("is_typing"): return
 
-	# 修复点：转换为世界坐标再计算网格
 	var world_pos = screen_to_world(screen_pos)
 	var grid_pos = tile_grid.world_to_grid(world_pos)
-
-	if tile_grid.has_tile_at(grid_pos):
-		return
+	if tile_grid.has_tile_at(grid_pos): return
 
 	var distance = Vector2(grid_pos - last_placed_pos).length()
 	if distance >= min_place_distance:
 		tile_grid.activate_tile(grid_pos)
 		last_placed_pos = grid_pos
-		print("🧱 滑动连续放置")
 
 func check_breaking_cancel(screen_pos: Vector2):
-	if not is_breaking or not tile_grid:
-		return
-
+	if not is_breaking or not tile_grid: return
 	var move_distance = screen_pos.distance_to(breaking_start_pos)
 	var tile_size = tile_grid.get_scaled_tile_size()
-
 	if move_distance > tile_size * 0.3:
 		tile_grid.reset_breaking()
 		is_breaking = false
-		print("❌ 取消破坏（移动太远）")
 
 func is_in_joystick_area(screen_pos: Vector2) -> bool:
 	var viewport = get_viewport()
-	if not viewport:
-		return false
-
+	if not viewport: return false
 	var viewport_size = viewport.size
 	var joystick_size = 360
 	var detection_radius = 216
 	var joystick_pos = Vector2(50, viewport_size.y - joystick_size - 50)
 	var joystick_center = joystick_pos + Vector2(joystick_size * 0.5, joystick_size * 0.5)
-
-	var distance = screen_pos.distance_to(joystick_center)
-	return distance <= detection_radius
+	return screen_pos.distance_to(joystick_center) <= detection_radius
 
 func _input(event):
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if is_in_joystick_area(event.position):
-				return
-
+			if is_in_joystick_area(event.position): return
+			
 			touch_points[event.index] = event.position
 
 			if touch_points.size() == 1 and event.index == 0:
@@ -120,16 +120,22 @@ func _input(event):
 						inventory.select_slot(slot_index)
 						return
 
+				# 优先检测角色，如果是点击角色，则不进入“地块破坏”模式
+				if is_hitting_character(event.position):
+					single_touch_start_pos = event.position
+					single_touch_start_time = Time.get_ticks_msec()
+					is_single_touch_active = true
+					is_breaking = false # 确保不触发破坏瓷砖
+					return
+
 				single_touch_start_pos = event.position
 				single_touch_start_time = Time.get_ticks_msec()
 				is_single_touch_active = true
 
-				# 修复点：初次按下时也使用转换后的世界坐标
 				if tile_grid:
 					var world_pos = screen_to_world(event.position)
 					var grid_pos = tile_grid.world_to_grid(world_pos)
 					last_placed_pos = grid_pos
-					
 					if tile_grid.has_tile_at(grid_pos):
 						tile_grid.start_breaking(grid_pos)
 						breaking_start_pos = event.position
@@ -140,7 +146,6 @@ func _input(event):
 				if is_breaking:
 					tile_grid.reset_breaking()
 					is_breaking = false
-
 				var keys = touch_points.keys()
 				var pos1 = touch_points[keys[0]]
 				var pos2 = touch_points[keys[1]]
@@ -150,53 +155,33 @@ func _input(event):
 		else:
 			if touch_points.has(event.index):
 				touch_points.erase(event.index)
-
-			if is_in_joystick_area(event.position):
-				return
-
+			if is_in_joystick_area(event.position): return
 			if event.index == 0 and touch_points.size() == 0 and is_single_touch_active:
 				var current_time = Time.get_ticks_msec()
 				var time_diff = current_time - single_touch_start_time
 				var pos_diff = event.position.distance_to(single_touch_start_pos)
-
 				if time_diff < 300 and pos_diff < 20:
-					if is_breaking:
-						if tile_grid and tile_grid.is_breaking and tile_grid.breaking_timer < tile_grid.tile_breaking_time:
-							tile_grid.reset_breaking()
-					else:
-						handle_single_tap(event.position)
-
+					handle_single_tap(event.position)
 				is_single_touch_active = false
 				is_breaking = false
-
 			if touch_points.size() < 2:
 				is_pinching = false
 
 	elif event is InputEventScreenDrag:
-		if is_in_joystick_area(event.position):
-			return
-
+		if is_in_joystick_area(event.position): return
 		if touch_points.has(event.index):
 			touch_points[event.index] = event.position
-
 			if touch_points.size() == 2 and is_pinching:
 				var keys = touch_points.keys()
-				var pos1 = touch_points[keys[0]]
-				var pos2 = touch_points[keys[1]]
-
-				var current_distance = pos1.distance_to(pos2)
-				var current_center = (pos1 + pos2) / 2.0
-
+				var current_distance = touch_points[keys[0]].distance_to(touch_points[keys[1]])
 				if last_pinch_distance > 0:
 					var scale_factor = current_distance / last_pinch_distance
 					zoom_level = clamp(zoom_level * scale_factor, min_zoom, max_zoom)
-					
-
 					last_pinch_distance = current_distance
-					last_pinch_center = current_center
 					update_tile_grid_view()
-
 			elif touch_points.size() == 1 and event.index == 0 and is_single_touch_active:
+				# 如果点击的是角色，拖动时不进行地块放置
+				if is_hitting_character(single_touch_start_pos): return
 				if is_breaking:
 					check_breaking_cancel(event.position)
 				else:
