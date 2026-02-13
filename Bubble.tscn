@@ -10,10 +10,10 @@ border_width_right = 3
 border_width_bottom = 3
 border_color = Color(0, 0, 0, 1)
 anti_aliasing = false
-content_margin_left = 24.0
-content_margin_right = 24.0
-content_margin_top = 18.0
-content_margin_bottom = 18.0
+content_margin_left = 30.0
+content_margin_right = 10.0
+content_margin_top = 10.0
+content_margin_bottom = 10.0
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_edit"]
 
@@ -44,7 +44,7 @@ offset_left = -80.0
 offset_top = -100.0
 offset_right = 80.0
 offset_bottom = -38.0
-mouse_filter = 2
+mouse_filter = 1
 theme_override_styles/panel = SubResource("StyleBoxFlat_bubble")
 
 [node name="Input" type="TextEdit" parent="Panel"]
@@ -58,6 +58,7 @@ theme_override_styles/normal = SubResource("StyleBoxEmpty_edit")
 theme_override_styles/focus = SubResource("StyleBoxEmpty_edit")
 placeholder_text = "..."
 wrap_mode = 1
+autowrap_mode = 2
 scroll_fit_content_height = true
 context_menu_enabled = false
 shortcut_keys_enabled = false

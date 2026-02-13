@@ -24,213 +24,208 @@ var current_tile_type_id: String = "tile_0"
 var debug_enabled = true
 
 func _ready():
-		print("🧱 瓷砖网格初始化")
-		init_subsystems()
-		call_deferred("place_test_tile")
-		update_viewport()
-		queue_redraw()
+	print("🧱 瓷砖网格初始化")
+	init_subsystems()
+	call_deferred("place_test_tile")
+	update_viewport()
+	queue_redraw()
 
 func init_subsystems():
-		data_manager = TileDataManager.new()
+	data_manager = TileDataManager.new()
 
-		var config_mgr = get_tree().root.find_child("ConfigManager", true, false)
-		if config_mgr and config_mgr.has_method("get_value"):
-				var max_tiles = config_mgr.get_value("performance", "max_tiles", 10000)
-				data_manager.max_tiles = max_tiles
+	var config_mgr = get_tree().root.find_child("ConfigManager", true, false)
+	if config_mgr and config_mgr.has_method("get_value"):
+		var max_tiles = config_mgr.get_value("performance", "max_tiles", 10000)
+		data_manager.max_tiles = max_tiles
 
-		view_manager = TileViewManager.new(tile_size)
-		damage_system = TileDamageSystem.new(initial_breaking_time)
-		batch_loader = TileBatchLoader.new()
-		batch_loader.set_callbacks(_on_tile_load_request, _on_batch_complete)
+	view_manager = TileViewManager.new(tile_size)
+	damage_system = TileDamageSystem.new(initial_breaking_time)
+	batch_loader = TileBatchLoader.new()
+	batch_loader.set_callbacks(_on_tile_load_request, _on_batch_complete)
 
-		tile_breaking_time = initial_breaking_time
-		print("✅ 所有子系统初始化完成")
+	tile_breaking_time = initial_breaking_time
+	print("✅ 所有子系统初始化完成")
 
 func set_tile_types_node(node):
-		if node == null:
-				push_error("❌ TileGrid: tile_types_node 为空")
-				return
+	if node == null:
+		push_error("❌ TileGrid: tile_types_node 为空")
+		return
 
-		data_manager.setup(node, data_manager.max_tiles)
-		print("🔗 瓷砖类型系统已连接")
+	data_manager.setup(node, data_manager.max_tiles)
+	print("🔗 瓷砖类型系统已连接")
 
 func place_test_tile():
-		var test_pos = Vector2i(0, 0)
-		if not has_tile_at(test_pos):
-				activate_tile(test_pos)
-				print("🧱 放置测试瓷砖在 (0, 0)")
+	var test_pos = Vector2i(0, 0)
+	if not has_tile_at(test_pos):
+		activate_tile(test_pos)
+		print("🧱 放置测试瓷砖在 (0, 0)")
 
 func apply_view_settings(offset: Vector2, zoom: float):
-		view_manager.apply_view_settings(offset, zoom)
-		queue_redraw()
+	view_manager.apply_view_settings(offset, zoom)
+	queue_redraw()
 
 # 添加：获取视图参数的方法
 func get_view_offset() -> Vector2:
-		return view_manager.grid_offset
+	return view_manager.grid_offset
 
 func get_view_zoom() -> float:
-		return view_manager.zoom_level
+	return view_manager.zoom_level
 
-func get_scaled_tile_size() -> float:  # 改为返回float
-		return float(view_manager.get_scaled_tile_size())
+func get_scaled_tile_size() -> float:
+	return float(view_manager.get_scaled_tile_size())
 
 func world_to_grid(world_pos: Vector2) -> Vector2i:
-		return view_manager.world_to_grid(world_pos, self)
+	return view_manager.world_to_grid(world_pos, self)
 
 func grid_to_world(grid_pos: Vector2i) -> Vector2:
-		return view_manager.grid_to_world(grid_pos)
+	return view_manager.grid_to_world(grid_pos)
 
 func activate_tile(grid_pos: Vector2i) -> bool:
-		if data_manager.activate_tile(grid_pos, current_tile_type_id):
-				view_manager.mark_cache_dirty()
-				queue_redraw()
-				return true
-		return false
+	if data_manager.activate_tile(grid_pos, current_tile_type_id):
+		view_manager.mark_cache_dirty()
+		queue_redraw()
+		return true
+	return false
 
 func deactivate_tile(grid_pos: Vector2i, animate: bool = true) -> bool:
-		var tile_data = data_manager.deactivate_tile(grid_pos)
+	var tile_data = data_manager.deactivate_tile(grid_pos)
 
-		if tile_data.size() > 0:
-				if animate:
-						var tile_center_world = grid_to_world(grid_pos) + Vector2(get_scaled_tile_size() / 2.0, get_scaled_tile_size() / 2.0)
-						var scaled_tile_size = get_scaled_tile_size()
+	if tile_data.size() > 0:
+		if animate:
+			var tile_center_world = grid_to_world(grid_pos) + Vector2(get_scaled_tile_size() / 2.0, get_scaled_tile_size() / 2.0)
+			var scaled_tile_size = get_scaled_tile_size()
 
-						data_manager.create_broken_animation(tile_data, tile_center_world, scaled_tile_size)
+			data_manager.create_broken_animation(tile_data, tile_center_world, scaled_tile_size)
 
-				view_manager.mark_cache_dirty()
-				queue_redraw()
-				return true
+		view_manager.mark_cache_dirty()
+		queue_redraw()
+		return true
 
-		return false
+	return false
 
 func start_breaking(grid_pos: Vector2i):
-		if damage_system.start_breaking(grid_pos):
-				is_breaking = true
-				breaking_timer = 0.0
-				tile_breaking_time = damage_system.breaking_time
-				queue_redraw()
+	if damage_system.start_breaking(grid_pos):
+		is_breaking = true
+		breaking_timer = 0.0
+		tile_breaking_time = damage_system.breaking_time
+		queue_redraw()
 
 func reset_breaking():
-		damage_system.reset_breaking()
-		is_breaking = false
-		breaking_timer = 0.0
-		queue_redraw()
+	damage_system.reset_breaking()
+	is_breaking = false
+	breaking_timer = 0.0
+	queue_redraw()
 
 func has_tile_at(grid_pos: Vector2i) -> bool:
-		return data_manager.has_tile_at(grid_pos)
+	return data_manager.has_tile_at(grid_pos)
 
 func clear_all_tiles():
-		data_manager.clear_all_tiles()
-		reset_breaking()
-		view_manager.mark_cache_dirty()
-		queue_redraw()
-		print("🧹 清除所有瓷砖")
+	data_manager.clear_all_tiles()
+	reset_breaking()
+	view_manager.mark_cache_dirty()
+	queue_redraw()
+	print("🧹 清除所有瓷砖")
 
 func get_active_tile_count() -> int:
-		return data_manager.get_active_tile_count()
+	return data_manager.get_active_tile_count()
 
 func cleanup_old_tiles(target_count: int = 5000):
-		data_manager.cleanup_old_tiles(target_count)
-		view_manager.mark_cache_dirty()
-		queue_redraw()
+	data_manager.cleanup_old_tiles(target_count)
+	view_manager.mark_cache_dirty()
+	queue_redraw()
 
 func load_tiles_batch(tile_positions: Array):
-		batch_loader.load_tiles_batch(tile_positions)
+	batch_loader.load_tiles_batch(tile_positions)
 
 func set_current_tile_type_id(type_id: String):
-		current_tile_type_id = type_id
+	current_tile_type_id = type_id
 
-		if data_manager:
-				data_manager.current_tile_type_id = type_id
+	if data_manager:
+		data_manager.current_tile_type_id = type_id
 
-		if debug_enabled:
-				print("🎨 设置当前瓷砖类型: ", type_id)
+	if debug_enabled:
+		print("🎨 设置当前瓷砖类型: ", type_id)
 
 func get_current_tile_type_id() -> String:
-		return current_tile_type_id
+	return current_tile_type_id
 
 func _process(delta):
-		var breaking_result = damage_system.update_breaking(delta)
+	var breaking_result = damage_system.update_breaking(delta)
 
-		if damage_system.is_currently_breaking():
-				breaking_timer = damage_system.breaking_timer
+	if damage_system.is_currently_breaking():
+		breaking_timer = damage_system.breaking_timer
 
-		if breaking_result.completed:
-				deactivate_tile(breaking_result.position, true)
-				is_breaking = false
-				breaking_timer = 0.0
+	if breaking_result.completed:
+		deactivate_tile(breaking_result.position, true)
+		is_breaking = false
+		breaking_timer = 0.0
 
-		if data_manager.update_broken_animations(delta):
-				queue_redraw()
+	if data_manager.update_broken_animations(delta):
+		queue_redraw()
 
-		var load_result = batch_loader.process_loading_queue()
-		if load_result.processed > 0:
-				if not load_result.completed:
-						view_manager.mark_cache_dirty()
-						queue_redraw()
+	var load_result = batch_loader.process_loading_queue()
+	if load_result.processed > 0:
+		if not load_result.completed:
+			view_manager.mark_cache_dirty()
+			queue_redraw()
 
 func _draw():
-		var scaled_size = get_scaled_tile_size()
+	var scaled_size = get_scaled_tile_size()
 
-		var visible_cache = view_manager.update_visible_tiles_cache(
-				data_manager.active_tiles,
-				data_manager.tile_types_node
-		)
+	var visible_cache = view_manager.update_visible_tiles_cache(
+		data_manager.active_tiles,
+		data_manager.tile_types_node
+	)
 
-		for cached in visible_cache:
-				if cached.rect != null:
-						draw_rect(cached.rect, cached.color, true)
-						draw_rect(cached.rect, cached.border_color, false, max(1.0, view_manager.zoom_level))
+	for cached in visible_cache:
+		if cached.rect != null:
+			draw_rect(cached.rect, cached.color, true)
+			draw_rect(cached.rect, cached.border_color, false, max(1.0, view_manager.zoom_level))
 
-						if cached.key == damage_system.get_breaking_tile_key():
-								draw_breaking_progress(cached.rect.position, scaled_size)
+			if cached.key == damage_system.get_breaking_tile_key():
+				draw_breaking_progress(cached.rect.position, scaled_size)
 
-		var broken_tiles = data_manager.get_broken_tiles()
-		for key in broken_tiles:
-				var broken_tile = broken_tiles[key]
+	var broken_tiles = data_manager.get_broken_tiles()
+	for key in broken_tiles:
+		var broken_tile = broken_tiles[key]
 
-				for piece in broken_tile.pieces:
-						var piece_size = piece.size * piece.scale
-						var piece_rect = Rect2(
-								piece.position.x - piece_size / 2.0,
-								piece.position.y - piece_size / 2.0,
-								piece_size,
-								piece_size
-						)
+		for piece in broken_tile.pieces:
+			var piece_size = piece.size * piece.scale
+			var piece_rect = Rect2(
+				piece.position.x - piece_size / 2.0,
+				piece.position.y - piece_size / 2.0,
+				piece_size,
+				piece_size
+			)
 
-						var color = piece.color
-						color.a = piece.alpha
-						draw_rect(piece_rect, color, true)
+			var color = piece.color
+			color.a = piece.alpha
+			draw_rect(piece_rect, color, true)
 
-func draw_breaking_progress(pos: Vector2, size: float):  # size改为float
-		var tile_rect = Rect2(pos, Vector2(size, size))
-		var progress = damage_system.get_breaking_progress()
-
-		if progress >= 1.0:
-				var black_square_color = Color(0.0, 0.0, 0.0, 0.6)
-				draw_rect(tile_rect, black_square_color, true)
-		else:
-				var center = pos + Vector2(size / 2.0, size / 2.0)
-				var max_radius = size / 2.0
-				var current_radius = progress * max_radius
-
-				if current_radius > 0:
-						var progress_color = Color(0.0, 0.0, 0.0, 0.6)
-						draw_circle(center, current_radius, progress_color)
+func draw_breaking_progress(pos: Vector2, size: float):
+	var tile_rect = Rect2(pos, Vector2(size, size))
+	var progress = damage_system.get_breaking_progress()
+	
+	# 实现整个瓷砖逐渐变暗的效果
+	# 透明度从 0.0 增加到 0.8 (可根据需求调整最大暗度)
+	var darken_amount = progress * 0.8
+	var overlay_color = Color(0.0, 0.0, 0.0, darken_amount)
+	
+	draw_rect(tile_rect, overlay_color, true)
 
 func update_viewport():
-		var viewport_size = get_viewport().size
-		view_manager.update_viewport(viewport_size)
-		queue_redraw()
+	var viewport_size = get_viewport().size
+	view_manager.update_viewport(viewport_size)
+	queue_redraw()
 
 func _on_tile_load_request(grid_pos: Vector2i):
-		if not has_tile_at(grid_pos):
-				activate_tile(grid_pos)
+	if not has_tile_at(grid_pos):
+		activate_tile(grid_pos)
 
 func _on_batch_complete():
-		print("🎉 批量加载完成回调")
-		view_manager.mark_cache_dirty()
-		queue_redraw()
+	print("🎉 批量加载完成回调")
+	view_manager.mark_cache_dirty()
+	queue_redraw()
 
 func _on_window_resized():
-		update_viewport()
+	update_viewport()
