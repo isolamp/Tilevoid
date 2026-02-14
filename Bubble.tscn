@@ -1,6 +1,7 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://bubble.gd" id="1_script"]
+[ext_resource type="Script" path="res://bubble_input.gd" id="2_input_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bubble"]
 bg_color = Color(1, 1, 1, 1)
@@ -10,56 +11,38 @@ border_width_right = 3
 border_width_bottom = 3
 border_color = Color(0, 0, 0, 1)
 anti_aliasing = false
-content_margin_left = 30.0
-content_margin_right = 10.0
+content_margin_left = 15.0
+content_margin_right = 15.0
 content_margin_top = 10.0
 content_margin_bottom = 10.0
-
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_edit"]
 
 [node name="Bubble" type="Control"]
 texture_filter = 1
 layout_mode = 3
 anchors_preset = 0
-mouse_filter = 2
+mouse_filter = 0
 script = ExtResource("1_script")
 
 [node name="Visuals" type="Node2D" parent="."]
-
-[node name="BlackOutline" type="Polygon2D" parent="Visuals"]
-antialiased = false
-color = Color(0, 0, 0, 1)
-polygon = PackedVector2Array(-22, -22, 22, -22, 0, 2)
-
-[node name="WhiteFill" type="Polygon2D" parent="Visuals"]
-position = Vector2(0, -4)
-antialiased = false
-color = Color(1, 1, 1, 1)
-polygon = PackedVector2Array(-18, -25, 18, -25, 0, 2)
+z_index = -1
 
 [node name="Panel" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = -80.0
-offset_top = -100.0
-offset_right = 80.0
-offset_bottom = -38.0
-mouse_filter = 1
+offset_left = -110.0
+offset_top = -120.0
+offset_right = 110.0
+offset_bottom = -40.0
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_bubble")
 
 [node name="Input" type="TextEdit" parent="Panel"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 0
+script = ExtResource("2_input_script")
 theme_override_colors/font_color = Color(0, 0, 0, 1)
-theme_override_colors/caret_color = Color(1, 1, 1, 0)
-theme_override_font_sizes/font_size = 32
-theme_override_styles/normal = SubResource("StyleBoxEmpty_edit")
-theme_override_styles/focus = SubResource("StyleBoxEmpty_edit")
-placeholder_text = "..."
+theme_override_colors/caret_color = Color(0, 0, 0, 0)
 wrap_mode = 1
-autowrap_mode = 2
 scroll_fit_content_height = true
-context_menu_enabled = false
-shortcut_keys_enabled = false
 caret_blink = false
