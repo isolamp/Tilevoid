@@ -19,18 +19,21 @@ var _is_long_mode: bool = false
 var _is_ready: bool = false
 
 func _ready():
-	# 初始状态完全静止
 	set_process(false)
 	visible = false
 	_setup_audio()
-	call_deferred("_finalize_init")
+	# 只要 Global 加载完了就立即初始化
+	if Global._is_loaded:
+		_finalize_init()
+	else:
+		Global.resources_fully_loaded.connect(_finalize_init, CONNECT_ONE_SHOT)
 
 func _finalize_init():
 	if not input: return
 	
-	# 核心优化：在修改样式前禁用重绘
 	input.set_block_signals(true) 
 	input.scroll_fit_content_height = false
+	# 使用 Global 已经加载好的资源
 	input.add_theme_font_override("font", Global.chat_font)
 	input.add_theme_font_size_override("font_size", Global.font_size)
 	input.set_block_signals(false)
@@ -42,12 +45,8 @@ func _finalize_init():
 	
 	_apply_layout(true)
 	_is_ready = true
-	visible = true
+	# 注意：这里由外部 Character 控制是否显示，初始化完保持原状
 	set_process(true)
-
-# 外部调用回收
-func release():
-	Global.recycle_bubble(self)
 
 func activate_input():
 	if not _is_ready: return
@@ -77,12 +76,11 @@ func _process(delta):
 func _draw():
 	if not _is_long_mode and _is_ready:
 		var base_center = panel.position + Vector2(panel.size.x / 2.0, panel.size.y)
-		var tri_points = PackedVector2Array([
+		draw_colored_polygon(PackedVector2Array([
 			base_center + Vector2(-16.0, 0.0),
 			base_center + Vector2(16.0, 0.0),
 			visuals.position + Vector2(0.0, -15.0)
-		])
-		draw_colored_polygon(tri_points, Color.BLACK)
+		]), Color.BLACK)
 		draw_colored_polygon(PackedVector2Array([
 			base_center + Vector2(-12.0, -2.0),
 			base_center + Vector2(12.0, -2.0),
@@ -113,14 +111,8 @@ func _on_text_changed():
 
 func _apply_layout(immediate: bool):
 	var screen = get_viewport_rect().size
-	var target_size: Vector2
-	var target_pos: Vector2
-	
-	if not _is_long_mode:
-		target_size = Vector2(SHORT_W, SHORT_H)
-		target_pos = Vector2(-SHORT_W / 2.0, -SHORT_H - 25.0)
-	else:
-		target_size = Vector2(screen.x * 0.75, screen.y * 0.6)
+	var target_size = Vector2(SHORT_W, SHORT_H) if not _is_long_mode else Vector2(screen.x * 0.75, screen.y * 0.6)
+	var target_pos = Vector2(-SHORT_W / 2.0, -SHORT_H - 25.0)
 	
 	if immediate:
 		panel.size = target_size
@@ -128,8 +120,7 @@ func _apply_layout(immediate: bool):
 	else:
 		var tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 		tween.tween_property(panel, "size", target_size, 0.25)
-		if not _is_long_mode:
-			tween.tween_property(panel, "position", target_pos, 0.25)
+		if not _is_long_mode: tween.tween_property(panel, "position", target_pos, 0.25)
 
 func _update_long_mode_pos():
 	var screen = get_viewport_rect().size

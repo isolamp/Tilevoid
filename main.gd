@@ -7,112 +7,136 @@ extends Node2D
 
 var tile_types
 var inventory
-var inventory_menu  # <--- 新增：大背包菜单变量
-var inventory_layer: CanvasLayer 
-var background_layer: CanvasLayer 
+var inventory_menu
+var inventory_layer: CanvasLayer
+var background_layer: CanvasLayer
 var input_handler
 var character
 var player_camera: Camera2D
+var _joystick_manager: CanvasLayer
+var _start_screen_node: Control
+
+var _resources_ready: bool = false
+var _transition_started: bool = false
 
 func _ready():
-	print("🎮 启动：多层画布系统")
-	init_core_systems()
-	init_character_system()
-	connect_character_to_input()
-
-func init_core_systems():
-	# 1. 初始化瓷砖类型数据
-	tile_types = Node.new()
-	tile_types.set_script(load("res://tile_types.gd"))
-	add_child(tile_types)
-	tile_types.name = "TileTypes"
-	if tile_types.has_method("load_protoset_data"):
-		tile_types.load_protoset_data()
-
-	# 2. 创建背景层
+	if tile_grid: 
+		tile_grid.modulate.a = 0
+		tile_grid.visible = false
+	if meteors_node: meteors_node.visible = false
+	
 	background_layer = CanvasLayer.new()
 	background_layer.layer = -100
 	add_child(background_layer)
 	if background_node: background_node.reparent(background_layer)
 	if stars_node: stars_node.reparent(background_layer)
-	if meteors_node: meteors_node.reparent(background_layer)
 
-	# 3. 创建 UI 层
+	var start_layer = CanvasLayer.new()
+	start_layer.layer = 115
+	add_child(start_layer)
+	_start_screen_node = Control.new()
+	_start_screen_node.set_script(load("res://start.gd"))
+	start_layer.add_child(_start_screen_node)
+	
+	# 只监听手动跳过
+	_start_screen_node.connect("user_skipped", func():
+		_try_crossfade_transition()
+	)
+
+	_async_prepare_world()
+
+func _async_prepare_world():
+	WorkerThreadPool.add_task(func():
+		tile_types = Node.new()
+		tile_types.set_script(load("res://tile_types.gd"))
+		if tile_types.has_method("load_protoset_data"):
+			tile_types.load_protoset_data()
+		call_deferred("_deferred_create_nodes")
+	)
+
+func _deferred_create_nodes():
+	add_child(tile_types)
 	inventory_layer = CanvasLayer.new()
 	inventory_layer.layer = 100
+	inventory_layer.visible = false 
 	add_child(inventory_layer)
-
-	# --- 物品栏系统初始化 ---
-	# A. 底部快捷栏 (Hotbar)
+	
+	await get_tree().process_frame
+	
 	inventory = Node2D.new()
 	inventory.set_script(load("res://inventory.gd"))
-	inventory_layer.add_child(inventory) 
-	inventory.name = "Inventory"
-
-	# B. 全物品选择大菜单 (InventoryMenu) - 这是你想要的功能
+	inventory_layer.add_child(inventory)
+	
 	inventory_menu = ColorRect.new()
 	inventory_menu.set_script(load("res://inventory_menu.gd"))
 	inventory_layer.add_child(inventory_menu)
-	inventory_menu.name = "InventoryMenu"
-	# -----------------------
-
-	# 4. 输入处理器
-	var platform = OS.get_name()
-	if platform in ["Android", "iOS"]:
-		input_handler = Node.new()
-		input_handler.set_script(load("res://touch_input.gd"))
-	else:
-		input_handler = Node.new()
-		input_handler.set_script(load("res://mouse_input.gd"))
-	add_child(input_handler)
-
-	input_handler.tile_grid = tile_grid
-	input_handler.inventory = inventory
-
-	# 配置各个 UI 节点
-	if inventory.has_method("setup"):
-		inventory.setup(tile_types, tile_grid)
 	
-	# 初始化大背包的数据
-	if inventory_menu.has_method("update_menu"):
-		inventory_menu.update_menu(tile_types, inventory)
-
-	if tile_grid.has_method("set_tile_types_node"):
-		tile_grid.set_tile_types_node(tile_types)
-
-func init_character_system():
+	await get_tree().process_frame
+	
 	character = CharacterBody2D.new()
 	character.set_script(load("res://character.gd"))
-	character.name = "Character"
+	character.modulate.a = 0
+	character.visible = false
 	add_child(character)
-
+	
 	player_camera = Camera2D.new()
 	player_camera.position_smoothing_enabled = true
-	player_camera.position_smoothing_speed = 8.0
 	character.add_child(player_camera)
-	player_camera.make_current()
+	
+	if OS.get_name() in ["Android", "iOS"]:
+		_joystick_manager = CanvasLayer.new()
+		_joystick_manager.set_script(load("res://joystick_manager.gd"))
+		_joystick_manager.layer = 110
+		_joystick_manager.visible = false
+		add_child(_joystick_manager)
+	
+	await get_tree().process_frame
+	_finalize_logic_connections()
+	
+	# 核心改动：资源加载完成了，告诉 Logo 现在可以被“点爆”了
+	_resources_ready = true
+	if _start_screen_node.has_method("enable_skip"):
+		_start_screen_node.enable_skip()
 
+func _finalize_logic_connections():
 	var platform = OS.get_name()
-	if platform in ["Android", "iOS"]:
-		var joystick_manager = CanvasLayer.new()
-		joystick_manager.set_script(load("res://joystick_manager.gd"))
-		joystick_manager.layer = 110 
-		add_child(joystick_manager)
-		await get_tree().process_frame
-		character.setup_systems(tile_grid, joystick_manager.get_joystick())
+	input_handler = Node.new()
+	input_handler.set_script(load("res://" + ("touch" if platform in ["Android", "iOS"] else "mouse") + "_input.gd"))
+	add_child(input_handler)
+	input_handler.tile_grid = tile_grid
+	input_handler.inventory = inventory
+	input_handler.character = character
+	if inventory.has_method("setup"): inventory.setup(tile_types, tile_grid)
+	if inventory_menu.has_method("update_menu"): inventory_menu.update_menu(tile_types, inventory)
+	if tile_grid.has_method("set_tile_types_node"): tile_grid.set_tile_types_node(tile_types)
+	if platform in ["Android", "iOS"] and _joystick_manager:
+		character.setup_systems(tile_grid, _joystick_manager.get_joystick())
 	else:
 		character.setup_systems(tile_grid, null)
+	player_camera.make_current()
 
-func connect_character_to_input():
-	if input_handler:
-		input_handler.character = character
+func _try_crossfade_transition():
+	# 只有当资源好了 且 还没开始转场时才执行
+	if not _resources_ready or _transition_started: return
+	_transition_started = true
+	
+	if tile_grid: tile_grid.visible = true
+	if character: character.visible = true
+	
+	var tw = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if tile_grid:
+		tw.tween_property(tile_grid, "modulate:a", 1.0, 1.2)
+	tw.tween_property(character, "modulate:a", 1.0, 1.2)
+	tw.tween_property(_start_screen_node, "modulate:a", 0.0, 0.8)
+	
+	tw.tween_callback(func():
+		if meteors_node:
+			meteors_node.visible = true
+			meteors_node.reparent(background_layer)
+		if _joystick_manager: _joystick_manager.visible = true
+		if inventory_layer: inventory_layer.visible = true
+	).set_delay(0.5)
 
-func _input(event):
-	if event is InputEventKey and event.pressed:
-		match event.keycode:
-			# F9 现在切换大背包菜单，而不是隐藏快捷栏
-			KEY_F9: 
-				inventory_menu.visible = not inventory_menu.visible
-				if inventory_menu.visible:
-					inventory_menu.update_menu(tile_types, inventory)
-			KEY_ESCAPE: get_tree().quit()
+	tw.chain().tween_callback(func():
+		_start_screen_node.get_parent().queue_free()
+	)

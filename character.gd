@@ -8,13 +8,13 @@ extends CharacterBody2D
 
 var bubble_instance: Control = null
 var last_message: String = ""
-var bubble_scene: PackedScene = preload("res://Bubble.tscn")
 var sprite: Sprite2D
 var collision_shape: CollisionShape2D
 var joystick_ref = null
 var tile_grid_ref = null
 var current_grid_pos: Vector2i = Vector2i(0, 0)
 var current_tile_size: float = 32.0
+
 var bob_timer: float = 0.0
 var last_known_zoom: float = 1.0
 var last_known_offset: Vector2 = Vector2.ZERO
@@ -27,11 +27,16 @@ func _ready():
 	_setup_nodes()
 	z_index = 10
 	input_event.connect(_on_input_event)
-	call_deferred("_pre_warm_bubble")
+	
+	if Global._is_loaded:
+		_init_bubble()
+	else:
+		Global.resources_fully_loaded.connect(_init_bubble, CONNECT_ONE_SHOT)
 
-func _pre_warm_bubble():
-	if bubble_instance: return
-	bubble_instance = bubble_scene.instantiate()
+func _init_bubble():
+	# 使用统一后的变量名 bubble_scene
+	if not Global.bubble_scene: return
+	bubble_instance = Global.bubble_scene.instantiate()
 	bubble_instance.top_level = true 
 	bubble_instance.visible = false
 	bubble_instance.scale = Vector2.ZERO
@@ -72,8 +77,13 @@ func _physics_process(delta):
 		_update_visual_positions(delta, input_vec)
 
 func _update_visual_positions(delta, input_vec):
-	if not is_instance_valid(bubble_instance) or not bubble_instance.visible: return
-	
+	if not is_instance_valid(bubble_instance) or not bubble_instance.visible: 
+		sprite.rotation = lerp_angle(sprite.rotation, input_vec.x * tilt_amount, delta * 10.0)
+		return
+		
+	if not bubble_instance.has_method("get_is_long_mode"):
+		return
+
 	var is_long = bubble_instance.get_is_long_mode()
 	var xform_inv = get_viewport().get_canvas_transform().affine_inverse()
 	
@@ -106,8 +116,8 @@ func _toggle_bubble():
 func _animate_show_bubble():
 	bubble_instance.visible = true
 	bubble_instance.set_text(last_message)
-	# 关键点：在动画开始时强制激活输入
-	bubble_instance.activate_input()
+	if bubble_instance.has_method("activate_input"):
+		bubble_instance.activate_input()
 	
 	var b_tween = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	b_tween.tween_property(bubble_instance, "scale", Vector2.ONE, 0.3)
@@ -158,5 +168,5 @@ func _get_input_direction() -> Vector2:
 func setup_systems(tile_grid, _joystick):
 	tile_grid_ref = tile_grid
 	joystick_ref = _joystick
-	teleport_to_grid(Vector2i(0, 0))
+	teleport_to_grid(current_grid_pos)
 	update_character_scale()

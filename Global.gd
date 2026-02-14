@@ -1,60 +1,59 @@
 extends Node
 
-var chat_font: FontFile = preload("res://fonts/unifont.ttf")
-var type_sound: AudioStream = preload("res://sounds/parky.ogg")
-var font_size: int = 32
+signal resources_fully_loaded
 
-var _bubble_scene = preload("res://Bubble.tscn")
-var _pool: Array[Control] = []
+var chat_font: FontFile
+var type_sound: AudioStream
+var bubble_scene: PackedScene 
+
+var font_size: int = 32
+var _is_loaded: bool = false
+
+const FONT_PATH = "res://fonts/unifont.ttf"
+const SOUND_PATH = "res://sounds/parky.ogg"
+const BUBBLE_PATH = "res://Bubble.tscn"
 
 func _ready():
-	chat_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-	chat_font.generate_mipmaps = false
-	chat_font.hinting = TextServer.HINTING_NONE
-	chat_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	
-	# 强制在后台渲染一帧进行预热
-	_gpu_warmup.call_deferred()
+	# 开启异步请求
+	ResourceLoader.load_threaded_request(FONT_PATH)
+	ResourceLoader.load_threaded_request(SOUND_PATH)
+	ResourceLoader.load_threaded_request(BUBBLE_PATH)
+	_check_loading.call_deferred()
 
-func _gpu_warmup():
-	var canvas = Control.new()
-	canvas.modulate.a = 0.01 # 近乎透明
-	add_child(canvas)
+func _check_loading():
+	# 只有全部加载完成才进行后续初始化
+	var f_s = ResourceLoader.load_threaded_get_status(FONT_PATH)
+	var s_s = ResourceLoader.load_threaded_get_status(SOUND_PATH)
+	var b_s = ResourceLoader.load_threaded_get_status(BUBBLE_PATH)
 	
-	# 绘制一大段文字，强制显存生成字形纹理
-	var label = Label.new()
-	label.add_theme_font_override("font", chat_font)
-	label.add_theme_font_size_override("font_size", font_size)
-	label.text = "预热文字: ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 1234567890 你好世界！"
-	canvas.add_child(label)
-	
-	# 播放一下声音
-	var p = AudioStreamPlayer.new()
-	add_child(p)
-	p.stream = type_sound
-	p.volume_db = -80
-	p.play()
-	
-	# 预加载对象池
-	for i in range(3):
-		var b = _bubble_scene.instantiate()
-		b.hide()
-		add_child(b)
-		_pool.append(b)
-	
-	# 等待一帧后删除预热画布
-	await get_tree().process_frame
-	canvas.queue_free()
-
-func get_bubble() -> Control:
-	for b in _pool:
-		if not b.is_visible_in_tree():
-			b.show()
-			return b
-	var new_b = _bubble_scene.instantiate()
-	add_child(new_b)
-	return new_b
-
-func recycle_bubble(b: Control):
-	b.hide()
-	if b.has_method("reset"): b.reset()
+	if f_s == ResourceLoader.THREAD_LOAD_LOADED and \
+	   s_s == ResourceLoader.THREAD_LOAD_LOADED and \
+	   b_s == ResourceLoader.THREAD_LOAD_LOADED:
+		
+		# 提取资源
+		chat_font = ResourceLoader.load_threaded_get(FONT_PATH)
+		type_sound = ResourceLoader.load_threaded_get(SOUND_PATH)
+		bubble_scene = ResourceLoader.load_threaded_get(BUBBLE_PATH)
+		
+		# 字体渲染优化：针对像素字体的最佳配置
+		chat_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		chat_font.generate_mipmaps = false
+		chat_font.hinting = TextServer.HINTING_NONE
+		chat_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		
+		# 静默预热 GPU 字形缓存
+		var l = Label.new()
+		l.modulate.a = 0
+		l.add_theme_font_override("font", chat_font)
+		l.text = "warmup"
+		add_child(l)
+		await get_tree().process_frame
+		l.queue_free()
+		
+		# 标记完成并广播
+		_is_loaded = true
+		resources_fully_loaded.emit()
+		print("✅ Global: All resources hot and ready.")
+	else:
+		# 只要有一个没好，就挂载到下一帧继续检查
+		get_tree().process_frame.connect(_check_loading, CONNECT_ONE_SHOT)
