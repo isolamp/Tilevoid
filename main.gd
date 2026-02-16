@@ -20,11 +20,11 @@ var _resources_ready: bool = false
 var _transition_started: bool = false
 
 func _ready():
-	if tile_grid: 
+	if tile_grid:
 		tile_grid.modulate.a = 0
 		tile_grid.visible = false
 	if meteors_node: meteors_node.visible = false
-	
+
 	background_layer = CanvasLayer.new()
 	background_layer.layer = -100
 	add_child(background_layer)
@@ -37,20 +37,15 @@ func _ready():
 	_start_screen_node = Control.new()
 	_start_screen_node.set_script(load("res://start.gd"))
 	start_layer.add_child(_start_screen_node)
-	
-	# 只监听手动跳过
-	_start_screen_node.connect("user_skipped", func():
-		_try_crossfade_transition()
-	)
 
+	_start_screen_node.connect("user_skipped", _try_crossfade_transition)
 	_async_prepare_world()
 
 func _async_prepare_world():
 	WorkerThreadPool.add_task(func():
 		tile_types = Node.new()
 		tile_types.set_script(load("res://tile_types.gd"))
-		if tile_types.has_method("load_protoset_data"):
-			tile_types.load_protoset_data()
+		tile_types.load_protoset_data()
 		call_deferred("_deferred_create_nodes")
 	)
 
@@ -58,42 +53,42 @@ func _deferred_create_nodes():
 	add_child(tile_types)
 	inventory_layer = CanvasLayer.new()
 	inventory_layer.layer = 100
-	inventory_layer.visible = false 
+	inventory_layer.visible = false
 	add_child(inventory_layer)
-	
-	await get_tree().process_frame
-	
-	inventory = Node2D.new()
+
+	# 1. 创建 Inventory (Control 类型)
+	inventory = Control.new()
+	inventory.name = "Inventory"
 	inventory.set_script(load("res://inventory.gd"))
 	inventory_layer.add_child(inventory)
-	
+
+	# 2. 创建 InventoryMenu (ColorRect 类型)
 	inventory_menu = ColorRect.new()
+	inventory_menu.name = "InventoryMenu"
 	inventory_menu.set_script(load("res://inventory_menu.gd"))
 	inventory_layer.add_child(inventory_menu)
-	
-	await get_tree().process_frame
-	
+
+	# 3. 角色与相机
 	character = CharacterBody2D.new()
 	character.set_script(load("res://character.gd"))
 	character.modulate.a = 0
 	character.visible = false
 	add_child(character)
-	
+
 	player_camera = Camera2D.new()
 	player_camera.position_smoothing_enabled = true
 	character.add_child(player_camera)
-	
+
 	if OS.get_name() in ["Android", "iOS"]:
 		_joystick_manager = CanvasLayer.new()
 		_joystick_manager.set_script(load("res://joystick_manager.gd"))
 		_joystick_manager.layer = 110
 		_joystick_manager.visible = false
 		add_child(_joystick_manager)
-	
+
 	await get_tree().process_frame
 	_finalize_logic_connections()
-	
-	# 核心改动：资源加载完成了，告诉 Logo 现在可以被“点爆”了
+
 	_resources_ready = true
 	if _start_screen_node.has_method("enable_skip"):
 		_start_screen_node.enable_skip()
@@ -103,12 +98,16 @@ func _finalize_logic_connections():
 	input_handler = Node.new()
 	input_handler.set_script(load("res://" + ("touch" if platform in ["Android", "iOS"] else "mouse") + "_input.gd"))
 	add_child(input_handler)
+	
 	input_handler.tile_grid = tile_grid
 	input_handler.inventory = inventory
 	input_handler.character = character
+	
+	if input_handler.has_method("set_active"): input_handler.set_active(false)
+
 	if inventory.has_method("setup"): inventory.setup(tile_types, tile_grid)
-	if inventory_menu.has_method("update_menu"): inventory_menu.update_menu(tile_types, inventory)
 	if tile_grid.has_method("set_tile_types_node"): tile_grid.set_tile_types_node(tile_types)
+	
 	if platform in ["Android", "iOS"] and _joystick_manager:
 		character.setup_systems(tile_grid, _joystick_manager.get_joystick())
 	else:
@@ -116,25 +115,26 @@ func _finalize_logic_connections():
 	player_camera.make_current()
 
 func _try_crossfade_transition():
-	# 只有当资源好了 且 还没开始转场时才执行
 	if not _resources_ready or _transition_started: return
 	_transition_started = true
-	
+
 	if tile_grid: tile_grid.visible = true
 	if character: character.visible = true
-	
+
 	var tw = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if tile_grid:
 		tw.tween_property(tile_grid, "modulate:a", 1.0, 1.2)
 	tw.tween_property(character, "modulate:a", 1.0, 1.2)
 	tw.tween_property(_start_screen_node, "modulate:a", 0.0, 0.8)
-	
+
 	tw.tween_callback(func():
 		if meteors_node:
 			meteors_node.visible = true
 			meteors_node.reparent(background_layer)
 		if _joystick_manager: _joystick_manager.visible = true
 		if inventory_layer: inventory_layer.visible = true
+		if input_handler and input_handler.has_method("set_active"):
+			input_handler.set_active(true)
 	).set_delay(0.5)
 
 	tw.chain().tween_callback(func():

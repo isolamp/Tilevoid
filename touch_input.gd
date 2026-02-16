@@ -1,161 +1,76 @@
-# touch_input.gd - 还原原始触摸逻辑
+# touch_input.gd - 修正：适配长文本模式下的视觉位置检测
 extends Node
 
 @export var tile_grid = null
 @export var inventory = null
 @export var character = null
-var zoom_level: float = 1.0
-var min_zoom: float = 0.3
-var max_zoom: float = 5.0
-var grid_offset = Vector2.ZERO
-var touch_points = {}
-var last_pinch_distance: float = 0.0
-var last_pinch_center: Vector2 = Vector2.ZERO
-var is_pinching: bool = false
-var single_touch_start_pos: Vector2 = Vector2.ZERO
-var single_touch_start_time: float = 0.0
-var is_single_touch_active: bool = false
-var breaking_start_pos: Vector2 = Vector2.ZERO
-var is_breaking: bool = false
-var last_placed_pos: Vector2i = Vector2i.ZERO
-var min_place_distance: float = 0.5
 
-func _ready():
-	reset_view()
+var is_active: bool = false
+var last_handled_grid_pos: Vector2i = Vector2i(-999, -999)
+var drag_mode: int = 0 
 
-func screen_to_world(screen_pos: Vector2) -> Vector2:
-	if not is_inside_tree(): return screen_pos
-	return get_viewport().get_canvas_transform().affine_inverse() * screen_pos
+func set_active(val: bool):
+	is_active = val
+	if val and tile_grid:
+		var v_size = get_viewport().get_visible_rect().size
+		tile_grid.apply_view_settings(v_size / 2.0, 5.0)
 
-func reset_view():
-	zoom_level = 1.0
-	var viewport_size = get_viewport().size
-	grid_offset = viewport_size / 2.0
-	grid_offset.x = floor(grid_offset.x)
-	grid_offset.y = floor(grid_offset.y)
-	update_tile_grid_view()
+func _unhandled_input(event):
+	if not is_active or not tile_grid: return
 
-func update_tile_grid_view():
-	if tile_grid:
-		tile_grid.apply_view_settings(grid_offset, zoom_level)
-	if character:
-		character.call_deferred("update_position_from_grid")
-
-func is_hitting_character(screen_pos: Vector2) -> bool:
-	if not character or not character.sprite: return false
-	var world_pos = screen_to_world(screen_pos)
-	var local_pos = character.to_local(world_pos)
-	var s_size = character.sprite.get_rect().size * character.sprite.scale
-	var rect = Rect2(-s_size/2, s_size)
-	return rect.has_point(local_pos)
-
-func handle_single_tap(screen_pos: Vector2):
-	if is_hitting_character(screen_pos):
-		if character.has_method("_toggle_bubble"):
-			character._toggle_bubble()
-			return
-	if not tile_grid: return
-	var world_pos = screen_to_world(screen_pos)
-	var grid_pos = tile_grid.world_to_grid(world_pos)
-	if tile_grid.has_tile_at(grid_pos):
-		tile_grid.start_breaking(grid_pos)
-		breaking_start_pos = screen_pos
-		is_breaking = true
-	else:
-		tile_grid.activate_tile(grid_pos)
-		last_placed_pos = grid_pos
-
-func handle_single_drag(screen_pos: Vector2):
-	if not tile_grid or is_breaking: return
-	if character and character.get("is_typing"): return
-	var world_pos = screen_to_world(screen_pos)
-	var grid_pos = tile_grid.world_to_grid(world_pos)
-	if tile_grid.has_tile_at(grid_pos): return
-	var distance = Vector2(grid_pos - last_placed_pos).length()
-	if distance >= min_place_distance:
-		tile_grid.activate_tile(grid_pos)
-		last_placed_pos = grid_pos
-
-func check_breaking_cancel(screen_pos: Vector2):
-	if not is_breaking or not tile_grid: return
-	var move_distance = screen_pos.distance_to(breaking_start_pos)
-	var tile_size = tile_grid.get_scaled_tile_size()
-	if move_distance > tile_size * 0.3:
-		tile_grid.reset_breaking()
-		is_breaking = false
-
-func is_in_joystick_area(screen_pos: Vector2) -> bool:
-	var viewport = get_viewport()
-	if not viewport: return false
-	var joystick_size = 360
-	var detection_radius = 216
-	var joystick_pos = Vector2(50, viewport.size.y - joystick_size - 50)
-	var joystick_center = joystick_pos + Vector2(joystick_size * 0.5, joystick_size * 0.5)
-	return screen_pos.distance_to(joystick_center) <= detection_radius
-
-func _input(event):
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if is_in_joystick_area(event.position): return
-			touch_points[event.index] = event.position
-			if touch_points.size() == 1 and event.index == 0:
-				if inventory and inventory.visible:
-					var slot_index = inventory.get_slot_at_position(event.position)
-					if slot_index >= 0:
-						inventory.select_slot(slot_index)
-						return
+			if _is_in_joystick(event.position): return
+			
+			var world_pos = get_viewport().get_canvas_transform().affine_inverse() * event.position
+			var grid_pos = tile_grid.world_to_grid(world_pos)
+			
+			# 角色检测逻辑
+			if character and character.visible:
+				var is_character_clicked = false
 				
-				single_touch_start_pos = event.position
-				single_touch_start_time = Time.get_ticks_msec()
-				is_single_touch_active = true
-
-				if is_hitting_character(event.position):
-					is_breaking = false
+				# 检查1：长文本模式下的视觉位置检测（此时角色在右下角）
+				if character.bubble_instance and character.bubble_instance.visible and character.bubble_instance.get_is_long_mode():
+					# character.sprite.global_position 是其实际视觉位置
+					if world_pos.distance_to(character.sprite.global_position) < 80: # 给予一定容错半径
+						is_character_clicked = true
+				
+				# 检查2：普通模式下的网格坐标检测
+				elif grid_pos == character.current_grid_pos:
+					is_character_clicked = true
+				
+				if is_character_clicked:
+					character._toggle_bubble()
+					get_viewport().set_input_as_handled()
 					return
 
-				if tile_grid:
-					var world_pos = screen_to_world(event.position)
-					var grid_pos = tile_grid.world_to_grid(world_pos)
-					last_placed_pos = grid_pos
-					if tile_grid.has_tile_at(grid_pos):
-						tile_grid.start_breaking(grid_pos)
-						breaking_start_pos = event.position
-						is_breaking = true
-			
-			if touch_points.size() == 2:
-				is_single_touch_active = false
-				if is_breaking:
-					tile_grid.reset_breaking()
-					is_breaking = false
-				var keys = touch_points.keys()
-				last_pinch_distance = touch_points[keys[0]].distance_to(touch_points[keys[1]])
-				is_pinching = true
+			drag_mode = 2 if tile_grid.has_tile_at(grid_pos) else 1
+			_do_action(grid_pos)
 		else:
-			if touch_points.has(event.index):
-				touch_points.erase(event.index)
-			if is_in_joystick_area(event.position): return
-			if event.index == 0 and touch_points.size() == 0 and is_single_touch_active:
-				if Time.get_ticks_msec() - single_touch_start_time < 300:
-					handle_single_tap(event.position)
-				is_single_touch_active = false
-				is_breaking = false
-			if touch_points.size() < 2:
-				is_pinching = false
+			drag_mode = 0
+			last_handled_grid_pos = Vector2i(-999, -999)
 
 	elif event is InputEventScreenDrag:
-		if is_in_joystick_area(event.position): return
-		if touch_points.has(event.index):
-			touch_points[event.index] = event.position
-			if touch_points.size() == 2 and is_pinching:
-				var keys = touch_points.keys()
-				var current_dist = touch_points[keys[0]].distance_to(touch_points[keys[1]])
-				if last_pinch_distance > 0:
-					zoom_level = clamp(zoom_level * (current_dist / last_pinch_distance), min_zoom, max_zoom)
-					last_pinch_distance = current_dist
-					update_tile_grid_view()
-			elif touch_points.size() == 1 and event.index == 0 and is_single_touch_active:
-				if is_hitting_character(single_touch_start_pos): return
-				if is_breaking:
-					check_breaking_cancel(event.position)
-				else:
-					handle_single_drag(event.position)
+		if drag_mode == 0 or _is_in_joystick(event.position): return
+		var world_pos = get_viewport().get_canvas_transform().affine_inverse() * event.position
+		var grid_pos = tile_grid.world_to_grid(world_pos)
+		
+		# 拖拽时避开逻辑网格和物理视觉位置
+		if character and character.visible:
+			if grid_pos == character.current_grid_pos: return
+			if character.bubble_instance and character.bubble_instance.visible and character.bubble_instance.get_is_long_mode():
+				if world_pos.distance_to(character.sprite.global_position) < 80: return
+			
+		if grid_pos != last_handled_grid_pos:
+			_do_action(grid_pos)
+
+func _do_action(grid_pos: Vector2i):
+	if drag_mode == 1:
+		if not tile_grid.has_tile_at(grid_pos): tile_grid.activate_tile(grid_pos)
+	elif drag_mode == 2:
+		if tile_grid.has_tile_at(grid_pos): tile_grid.deactivate_tile(grid_pos, true)
+	last_handled_grid_pos = grid_pos
+
+func _is_in_joystick(pos: Vector2) -> bool:
+	var v_size = get_viewport().get_visible_rect().size
+	return pos.distance_to(Vector2(50 + 180, v_size.y - 360 - 50 + 180)) <= 220
