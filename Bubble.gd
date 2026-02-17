@@ -10,11 +10,12 @@ var _current_page_index: int = 0
 var _is_input_mode: bool = false
 var _touch_start_pos: Vector2
 
+# 预加载字体
+var pixel_font = load("res://fonts/unifont.ttf")
+
 func _ready():
-	# 开局隐藏，点击激活
 	canvas.visible = false
 	_add_new_page()
-	# 核心：利用 Godot 窗口自动调整功能，确保布局容器始终贴合键盘上缘
 	get_window().size_changed.connect(_on_window_resized)
 
 func _on_window_resized():
@@ -38,68 +39,108 @@ func _get_current_editor() -> TextEdit:
 func _add_new_page(initial_text: String = ""):
 	var page = ColorRect.new()
 	page.color = Color.BLACK
-	# 关键：页面高度必须是动态的，不能死固定在 viewport 大小
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
-	
+
 	var v_box = VBoxContainer.new()
 	v_box.name = "Layout"
-	# 核心布局：死死锁住底部
 	v_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v_box.add_theme_constant_override("separation", 0)
-	
+
 	var info = Label.new()
 	info.name = "Info"
-	info.text = "--- Terminal Page " + str(_pages.size() + 1) + " ---"
+	info.text = "--- TERMINAL PAGE " + str(_pages.size() + 1) + " ---"
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if pixel_font: info.add_theme_font_override("font", pixel_font)
+	info.add_theme_font_size_override("font_size", 24)
 	v_box.add_child(info)
-	
+
 	var edit = TextEdit.new()
 	edit.name = "Editor"
 	edit.text = initial_text
 	edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	if "chat_font" in Global: edit.add_theme_font_override("font", Global.chat_font)
-	edit.add_theme_font_size_override("font_size", 30)
+	
+	if pixel_font: 
+		edit.add_theme_font_override("font", pixel_font)
+		edit.add_theme_constant_override("line_spacing", 8)
+	
+	edit.add_theme_font_size_override("font_size", 32)
 	edit.add_theme_color_override("font_color", Color.WHITE)
 	edit.add_theme_color_override("caret_color", Color.WHITE)
 	edit.context_menu_enabled = false
 	edit.scroll_past_end_of_file = true
 	edit.caret_blink = true
-	
+
 	var edit_style = StyleBoxFlat.new()
-	edit_style.bg_color = Color(0, 0, 0, 1) 
+	edit_style.bg_color = Color.BLACK
+	edit_style.content_margin_left = 20
+	edit_style.content_margin_right = 20
 	edit.add_theme_stylebox_override("normal", edit_style)
 	edit.add_theme_stylebox_override("focus", edit_style)
 	v_box.add_child(edit)
-	
+
+	# --- 底部菜单栏：在按钮下层加纯黑矩形 ---
 	var menu_panel = PanelContainer.new()
-	menu_panel.name = "MenuBar"
-	var menu_style = StyleBoxFlat.new()
-	menu_style.bg_color = Color(0.1, 0.1, 0.1, 1)
-	menu_panel.add_theme_stylebox_override("panel", menu_style)
-	
-	var hbox = HBoxContainer.new()
-	hbox.custom_minimum_size.y = 100 
-	
-	var btns = {
+	var menu_bg = StyleBoxFlat.new()
+	menu_bg.bg_color = Color.BLACK  # 按钮区域的纯黑背景
+	menu_panel.add_theme_stylebox_override("panel", menu_bg)
+	v_box.add_child(menu_panel)
+
+	var margin = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 30)
+	margin.add_theme_constant_override("margin_right", 30)
+	margin.add_theme_constant_override("margin_top", 20)
+	margin.add_theme_constant_override("margin_bottom", 40) 
+	menu_panel.add_child(margin)
+
+	var grid = GridContainer.new()
+	grid.columns = 3 
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 60)
+	grid.add_theme_constant_override("v_separation", 20)
+	margin.add_child(grid)
+
+	var btns_data = ["SELECT", "COPY", "PASTE", "CLEAR", "EXIT"]
+	var callbacks = {
 		"SELECT": func(): edit.select_all(),
 		"COPY": func(): DisplayServer.clipboard_set(edit.get_selected_text()),
 		"PASTE": func(): edit.insert_text_at_caret(DisplayServer.clipboard_get()),
 		"CLEAR": func(): edit.text = "",
 		"EXIT": exit_input_mode
 	}
-	
-	for b_name in btns:
+
+	var btn_style = StyleBoxFlat.new()
+	btn_style.bg_color = Color.BLACK
+	btn_style.draw_center = true
+	btn_style.set_border_width_all(0)
+
+	var btn_pressed = btn_style.duplicate()
+	btn_pressed.set_border_width_all(2)
+	btn_pressed.border_color = Color.WHITE
+
+	for b_name in btns_data:
 		var b = Button.new()
 		b.text = b_name
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 28)
-		b.pressed.connect(btns[b_name])
-		hbox.add_child(b)
-	
-	menu_panel.add_child(hbox)
-	v_box.add_child(menu_panel) # 菜单在最底层，会直接贴在输入法上缘
-	
+		b.custom_minimum_size = Vector2(0, 80) 
+		
+		if pixel_font: b.add_theme_font_override("font", pixel_font)
+		b.add_theme_font_size_override("font_size", 32) 
+		b.add_theme_color_override("font_color", Color.WHITE)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+		b.add_theme_stylebox_override("normal", btn_style)
+		b.add_theme_stylebox_override("hover", btn_style)
+		b.add_theme_stylebox_override("pressed", btn_pressed)
+		b.add_theme_stylebox_override("focus", btn_style)
+		
+		b.pressed.connect(callbacks[b_name])
+		grid.add_child(b)
+
+	# 补全 3x3 网格的占位符（虽然目前是 5 个按钮，加一个占位符对齐）
+	var placeholder = Control.new()
+	grid.add_child(placeholder)
+
 	page.add_child(v_box)
 	page_container.add_child(page)
 	_pages.append(page)
@@ -107,18 +148,12 @@ func _add_new_page(initial_text: String = ""):
 
 func _adjust_layout_for_keyboard():
 	if not canvas.visible: return
-	
-	# 放弃计算 kb_height，直接通过可视窗口的差值来设置 offset_bottom
-	# 这模仿了物品栏 UI 100% 准确的原理
 	var v_size = get_viewport_rect().size
 	var visible_rect = get_viewport().get_visible_rect()
 	var diff = v_size.y - visible_rect.size.y
-	
 	for page in _pages:
 		if is_instance_valid(page):
 			var layout = page.get_node("Layout")
-			# 核心：如果是 0 就代表没键盘，如果是正数就代表键盘推上来了多少
-			# 没有任何人工加减像素
 			layout.offset_bottom = -diff
 
 func enter_input_mode():
@@ -161,7 +196,7 @@ func _go_to_page(idx: int):
 	idx = clampi(idx, 0, _pages.size() - 1)
 	_current_page_index = idx
 	var target_x = -idx * get_viewport_rect().size.x
-	create_tween().tween_property(page_container, "position:x", target_x, 0.2)
+	create_tween().set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT).tween_property(page_container, "position:x", target_x, 0.3)
 
 func _run_script(code: String):
 	var script = GDScript.new()
