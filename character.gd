@@ -1,36 +1,48 @@
 extends CharacterBody2D
 
-@export var move_speed: float = 300.0
+@export var move_speed: float = 150.0
 @export var acceleration: float = 0.2
 @export var tilt_amount: float = 0.2
-@export var short_press_threshold: float = 0.2
 @export var diagonal_threshold: float = 0.38
 
 var sprite: Sprite2D
 var collision_shape: CollisionShape2D
 var bubble_instance: Control = null
-var tile_grid_ref = null
+var tile_grid_ref: Node2D = null
 var joystick_ref = null
+var fsm: Node = null
 
 var current_grid_pos: Vector2i = Vector2i.ZERO
 var current_tile_size: float = 32.0
-var last_known_zoom: float = 1.0
+var _is_ready_for_death: bool = false
+var _last_viewport_size: Vector2 = Vector2.ZERO
 var last_message: String = ""
 
-var _joystick_active_time: float = 0.0
-var _last_joystick_state: bool = false
-var _is_discrete_moving: bool = false
-var _last_valid_dir: Vector2 = Vector2.ZERO
+# 核心：记录初始网格偏移量，防止开局秒死
+var _start_offset: Vector2 = Vector2.ZERO
+
+func is_player(): return true
+
+# 提供给 State.gd 调用的接口
+func get_start_offset() -> Vector2:
+	return _start_offset
 
 func _ready():
 	motion_mode = MOTION_MODE_FLOATING
 	_setup_nodes()
 	z_index = 10
 	_try_init_bubble()
+	_last_viewport_size = get_viewport_rect().size
 
 func _center_self():
-	# 无论窗口怎么变，这行代码强制角色在屏幕正中心
-	global_position = get_viewport_rect().size / 2.0
+	var current_size = get_viewport_rect().size
+	if _last_viewport_size != current_size and tile_grid_ref:
+		var diff = (current_size - _last_viewport_size) * 0.5
+		var new_offset = tile_grid_ref.get_view_offset() + diff
+		tile_grid_ref.apply_view_settings(new_offset, tile_grid_ref.get_view_zoom())
+		_last_viewport_size = current_size
+	
+	global_position = current_size / 2.0
 
 func _setup_nodes():
 	sprite = Sprite2D.new()
@@ -50,56 +62,48 @@ func _try_init_bubble():
 	if Global.bubble_scene:
 		bubble_instance = Global.bubble_scene.instantiate()
 		get_tree().root.add_child.call_deferred(bubble_instance)
-		bubble_instance.text_updated.connect(func(t): last_message = t)
+		# 修复：连接文字更新信号
+		if bubble_instance.has_signal("text_updated"):
+			bubble_instance.text_updated.connect(func(t): last_message = t)
 	else:
 		get_tree().create_timer(0.5).timeout.connect(_try_init_bubble)
 
+# 核心修复：找回丢失的切换函数
+func _toggle_bubble_input_mode():
+	if not is_instance_valid(bubble_instance): return
+	if bubble_instance.has_method("set_text"):
+		bubble_instance.set_text(last_message)
+	
+	# 根据气泡脚本的变量名切换模式
+	if not bubble_instance.get("_is_input_mode"):
+		if bubble_instance.has_method("enter_input_mode"):
+			bubble_instance.enter_input_mode()
+	else:
+		if bubble_instance.has_method("exit_input_mode"):
+			bubble_instance.exit_input_mode()
+
 func _physics_process(delta):
 	if not tile_grid_ref: return
-	
-	# 每一帧都强制对齐中心，防止窗口缩放导致的位移
 	_center_self()
 
-	if is_instance_valid(bubble_instance) and bubble_instance._is_input_mode:
+	# 死亡判定
+	if _is_ready_for_death and fsm and fsm.current_state and fsm.current_state.name != "Death":
+		if fsm.current_state.has_method("check_void_death"):
+			if fsm.current_state.check_void_death(self, tile_grid_ref):
+				fsm.force_change_state("Death")
+				return
+
+	# 如果正在打字，停止移动
+	if is_instance_valid(bubble_instance) and bubble_instance.get("_is_input_mode"):
 		return
 
 	var input_vec = _get_input_direction()
-	var is_currently_active = input_vec.length() > 0.1
+	if input_vec.length() > 0.1:
+		var move_vec = input_vec * move_speed * (current_tile_size / 32.0) * delta
+		var new_offset = tile_grid_ref.get_view_offset() - move_vec
+		tile_grid_ref.apply_view_settings(new_offset, tile_grid_ref.get_view_zoom())
 
-	if not _is_discrete_moving:
-		if is_currently_active:
-			_last_valid_dir = input_vec
-			_joystick_active_time += delta
-			var move_vec = input_vec * move_speed * (current_tile_size / 32.0) * delta
-			var new_offset = tile_grid_ref.get_view_offset() - move_vec
-			tile_grid_ref.apply_view_settings(new_offset, tile_grid_ref.get_view_zoom())
-		else:
-			if _last_joystick_state and _joystick_active_time < short_press_threshold:
-				_handle_discrete_step()
-			_joystick_active_time = 0.0
-
-	_last_joystick_state = is_currently_active
 	_sync_logic_state(delta, input_vec)
-
-func _handle_discrete_step():
-	var grid_dir = Vector2i.ZERO
-	if abs(_last_valid_dir.x) > diagonal_threshold: grid_dir.x = sign(_last_valid_dir.x)
-	if abs(_last_valid_dir.y) > diagonal_threshold: grid_dir.y = sign(_last_valid_dir.y)
-	if grid_dir == Vector2i.ZERO: return
-
-	_is_discrete_moving = true
-	var scaled_size = tile_grid_ref.get_scaled_tile_size()
-	var start_offset = tile_grid_ref.get_view_offset()
-	var target_offset = start_offset - Vector2(grid_dir) * scaled_size
-
-	var tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tween.tween_method(func(v): tile_grid_ref.apply_view_settings(v, tile_grid_ref.get_view_zoom()), start_offset, target_offset, 0.15)
-	tween.tween_property(sprite, "rotation", sign(grid_dir.x) * tilt_amount * 2.0, 0.1)
-
-	tween.finished.connect(func():
-		_is_discrete_moving = false
-		create_tween().tween_property(sprite, "rotation", 0.0, 0.1)
-	)
 
 func _sync_logic_state(delta, input_vec):
 	current_grid_pos = tile_grid_ref.world_to_grid(global_position)
@@ -110,9 +114,8 @@ func _sync_logic_state(delta, input_vec):
 		sprite.scale = sprite.scale.lerp(Vector2(target_s, target_s), delta * 15.0)
 		collision_shape.scale = sprite.scale
 
-	if not _is_discrete_moving:
-		var target_rot = clamp(input_vec.x * tilt_amount * 2.0, -tilt_amount, tilt_amount)
-		sprite.rotation = lerp_angle(sprite.rotation, target_rot, delta * 10.0)
+	var target_rot = clamp(input_vec.x * tilt_amount * 2.0, -tilt_amount, tilt_amount)
+	sprite.rotation = lerp_angle(sprite.rotation, target_rot, delta * 10.0)
 
 func _get_input_direction() -> Vector2:
 	if joystick_ref and joystick_ref.has_method("is_joystick_active") and joystick_ref.is_joystick_active():
@@ -123,15 +126,28 @@ func setup_systems(tile_grid, _joystick):
 	tile_grid_ref = tile_grid
 	joystick_ref = _joystick
 	
-	# --- 强行定位逻辑 ---
-	_center_self() # 先确定玩家在哪
-	var screen_center = global_position
+	if not fsm:
+		fsm = FiniteStateMachine.new()
+		fsm.name = "FiniteStateMachine"
+		add_child(fsm)
+		
+		var ds_script = load("res://FSM/DeathState.gd")
+		var ids_script = load("res://FSM/State.gd")
+		
+		var ds = Node.new(); ds.set_script(ds_script); ds.name = "Death"
+		var ids = Node.new(); ids.set_script(ids_script); ids.name = "Idle"
+		
+		fsm.add_child(ds)
+		fsm.add_child(ids)
+		fsm.initial_state = ids
+		fsm.init_fsm()
+	
+	_center_self()
 	var zoom = tile_grid_ref.get_view_zoom()
 	var scaled_tile = tile_grid_ref.tile_size * zoom
 	
-	# 计算让 (0,0) 瓷砖中心重合在屏幕中心所需的 Offset
-	# Offset = 目标位置 - (网格坐标 * 尺寸) - (半个尺寸)
-	# 既然我们要定位 (0,0)，那么 (网格坐标 * 尺寸) 就是 0
-	var perfect_offset = screen_center - Vector2(scaled_tile * 0.5, scaled_tile * 0.5)
+	# 记录起始偏移并应用
+	_start_offset = global_position - Vector2(scaled_tile * 0.5, scaled_tile * 0.5)
+	tile_grid_ref.apply_view_settings(_start_offset, zoom)
 	
-	tile_grid_ref.apply_view_settings(perfect_offset, zoom)
+	get_tree().create_timer(0.2).timeout.connect(func(): _is_ready_for_death = true)

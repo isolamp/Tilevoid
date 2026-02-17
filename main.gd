@@ -20,23 +20,32 @@ var _resources_ready: bool = false
 var _transition_started: bool = false
 
 func _ready():
+	# 基础节点隐藏逻辑
 	if tile_grid:
 		tile_grid.modulate.a = 0
 		tile_grid.visible = false
-	if meteors_node: meteors_node.visible = false
+	if meteors_node: 
+		meteors_node.visible = false
 
+	# 设置背景层
 	background_layer = CanvasLayer.new()
 	background_layer.layer = -100
 	add_child(background_layer)
 	if background_node: background_node.reparent(background_layer)
 	if stars_node: stars_node.reparent(background_layer)
 
+	# 处理启动屏幕
 	var start_layer = CanvasLayer.new()
 	start_layer.layer = 115
 	add_child(start_layer)
 	_start_screen_node = Control.new()
 	_start_screen_node.set_script(load("res://start.gd"))
 	start_layer.add_child(_start_screen_node)
+
+	# 如果是重启，直接干掉启动层
+	if Global.is_restarting:
+		start_layer.visible = false
+		_start_screen_node.modulate.a = 0
 
 	_start_screen_node.connect("user_skipped", _try_crossfade_transition)
 	_async_prepare_world()
@@ -56,19 +65,16 @@ func _deferred_create_nodes():
 	inventory_layer.visible = false
 	add_child(inventory_layer)
 
-	# 1. 创建 Inventory (Control 类型)
 	inventory = Control.new()
 	inventory.name = "Inventory"
 	inventory.set_script(load("res://inventory.gd"))
 	inventory_layer.add_child(inventory)
 
-	# 2. 创建 InventoryMenu (ColorRect 类型)
 	inventory_menu = ColorRect.new()
 	inventory_menu.name = "InventoryMenu"
 	inventory_menu.set_script(load("res://inventory_menu.gd"))
 	inventory_layer.add_child(inventory_menu)
 
-	# 3. 角色与相机
 	character = CharacterBody2D.new()
 	character.set_script(load("res://character.gd"))
 	character.modulate.a = 0
@@ -90,29 +96,57 @@ func _deferred_create_nodes():
 	_finalize_logic_connections()
 
 	_resources_ready = true
-	if _start_screen_node.has_method("enable_skip"):
-		_start_screen_node.enable_skip()
+	
+	# 重启逻辑判定
+	if Global.is_restarting:
+		_instant_start()
+		Global.is_restarting = false # 用完重置
+	else:
+		if _start_screen_node.has_method("enable_skip"):
+			_start_screen_node.enable_skip()
 
 func _finalize_logic_connections():
 	var platform = OS.get_name()
 	input_handler = Node.new()
 	input_handler.set_script(load("res://" + ("touch" if platform in ["Android", "iOS"] else "mouse") + "_input.gd"))
 	add_child(input_handler)
-	
+
 	input_handler.tile_grid = tile_grid
 	input_handler.inventory = inventory
 	input_handler.character = character
-	
-	if input_handler.has_method("set_active"): input_handler.set_active(false)
 
+	if input_handler.has_method("set_active"): input_handler.set_active(false)
 	if inventory.has_method("setup"): inventory.setup(tile_types, tile_grid)
 	if tile_grid.has_method("set_tile_types_node"): tile_grid.set_tile_types_node(tile_types)
-	
+
 	if platform in ["Android", "iOS"] and _joystick_manager:
 		character.setup_systems(tile_grid, _joystick_manager.get_joystick())
 	else:
 		character.setup_systems(tile_grid, null)
 	player_camera.make_current()
+
+# 新增：瞬间开局逻辑，跳过所有渐变
+func _instant_start():
+	_transition_started = true
+	if tile_grid:
+		tile_grid.visible = true
+		tile_grid.modulate.a = 1.0
+	if character:
+		character.visible = true
+		character.modulate.a = 1.0
+	
+	if meteors_node:
+		meteors_node.visible = true
+		meteors_node.reparent(background_layer)
+	
+	if _joystick_manager: _joystick_manager.visible = true
+	if inventory_layer: inventory_layer.visible = true
+	if input_handler and input_handler.has_method("set_active"):
+		input_handler.set_active(true)
+	
+	# 销毁启动层节点
+	var start_parent = _start_screen_node.get_parent()
+	if start_parent: start_parent.queue_free()
 
 func _try_crossfade_transition():
 	if not _resources_ready or _transition_started: return
@@ -122,8 +156,7 @@ func _try_crossfade_transition():
 	if character: character.visible = true
 
 	var tw = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if tile_grid:
-		tw.tween_property(tile_grid, "modulate:a", 1.0, 1.2)
+	tw.tween_property(tile_grid, "modulate:a", 1.0, 1.2)
 	tw.tween_property(character, "modulate:a", 1.0, 1.2)
 	tw.tween_property(_start_screen_node, "modulate:a", 0.0, 0.8)
 
