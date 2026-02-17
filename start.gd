@@ -1,6 +1,5 @@
 extends Control
-
-signal user_skipped 
+signal user_skipped
 
 var tiles: Array = []
 var tile_size: float = 18.0
@@ -8,7 +7,7 @@ var spacing: float = 4.0
 var time_passed: float = 0.0
 var container_node: Control
 var is_skipping: bool = false
-var can_skip: bool = false 
+var can_skip: bool = false
 
 const LOGO_TEXT = "TILEVOID"
 
@@ -25,12 +24,14 @@ var tile_palette = [
 
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# 确保 Control 节点可以拦截输入，这是防止穿透的第一道防线
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	
+
 	container_node = Control.new()
 	add_child(container_node)
 	_generate_logo()
+	
+	# 核心修复：监听 resized 信号，保证窗口缩放时 Logo 始终居中
+	resized.connect(_center_logo)
 	_center_logo()
 
 func enable_skip():
@@ -42,13 +43,12 @@ func _input(event):
 		if event.pressed:
 			is_skipping = true
 			user_skipped.emit()
-			# --- 核心修复：消耗掉这个输入事件，防止它传给底层的游戏世界 ---
 			get_viewport().set_input_as_handled()
 
 func _generate_logo():
 	for char_idx in range(LOGO_TEXT.length()):
 		var char_str = LOGO_TEXT[char_idx]
-		var char_offset_x = char_idx * 7 
+		var char_offset_x = char_idx * 7
 		var color_pair = tile_palette[char_idx % tile_palette.size()]
 		for gy in range(5):
 			for gx in range(5):
@@ -94,14 +94,15 @@ func _create_tile(grid_pos: Vector2, color_pair: Array, char_idx: int):
 func _center_logo():
 	var total_width = (LOGO_TEXT.length() * 7 - 2) * (tile_size + spacing)
 	var total_height = 5 * (tile_size + spacing)
-	container_node.position = (get_viewport_rect().size / 2.0) - Vector2(total_width / 2.0, total_height / 2.0)
+	# 使用 size 而不是 get_viewport_rect().size，因为 Container 已经 PRESET_FULL_RECT
+	container_node.position = (size / 2.0) - Vector2(total_width / 2.0, total_height / 2.0)
 
 func _process(_delta):
 	time_passed += _delta
 	var clock_rate = 7.0
 	var tick = floor(time_passed * clock_rate)
-	var scan_speed = 5.0 
-	
+	var scan_speed = 5.0
+
 	var is_overloading = is_skipping
 	var global_sync_on = false
 	if is_overloading:
@@ -111,7 +112,7 @@ func _process(_delta):
 	for t in tiles:
 		var is_on = false
 		var mod_val = 0.2
-		
+
 		if is_overloading:
 			if global_sync_on:
 				is_on = true
@@ -127,9 +128,9 @@ func _process(_delta):
 					mod_val = 1.0
 				else:
 					mod_val = 0.3
-		
+
 		t.border.modulate.a = mod_val
-		
+
 		for i in range(t.particles.size()):
 			var p = t.particles[i]
 			if is_on:
@@ -138,7 +139,7 @@ func _process(_delta):
 				var pos_noise = sin(p_seed * 1.5)
 				var dir = Vector2(cos(pos_noise * 6.28), sin(pos_noise * 6.28))
 				var dist = 8.0 if is_overloading else 4.0
-				
+
 				p.position = (Vector2(tile_size, tile_size)/2.0) + (dir * dist).floor() - Vector2(2, 2)
 				p.modulate.a = 0.8 if is_overloading else 0.4
 			else:
