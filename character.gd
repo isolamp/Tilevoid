@@ -27,10 +27,9 @@ func _ready():
 	_setup_nodes()
 	z_index = 10
 	_try_init_bubble()
-	# 初始位置锁定在视口中央
-	_center_self()
 
 func _center_self():
+	# 无论窗口怎么变，这行代码强制角色在屏幕正中心
 	global_position = get_viewport_rect().size / 2.0
 
 func _setup_nodes():
@@ -58,7 +57,7 @@ func _try_init_bubble():
 func _physics_process(delta):
 	if not tile_grid_ref: return
 	
-	# 强力锁定中心，防止任何物理挤压导致的偏移
+	# 每一帧都强制对齐中心，防止窗口缩放导致的位移
 	_center_self()
 
 	if is_instance_valid(bubble_instance) and bubble_instance._is_input_mode:
@@ -71,8 +70,6 @@ func _physics_process(delta):
 		if is_currently_active:
 			_last_valid_dir = input_vec
 			_joystick_active_time += delta
-			
-			# 平滑移动地图：使用 delta 保证帧率无关性
 			var move_vec = input_vec * move_speed * (current_tile_size / 32.0) * delta
 			var new_offset = tile_grid_ref.get_view_offset() - move_vec
 			tile_grid_ref.apply_view_settings(new_offset, tile_grid_ref.get_view_zoom())
@@ -94,23 +91,20 @@ func _handle_discrete_step():
 	var scaled_size = tile_grid_ref.get_scaled_tile_size()
 	var start_offset = tile_grid_ref.get_view_offset()
 	var target_offset = start_offset - Vector2(grid_dir) * scaled_size
-	
-	# 使用 TRANS_SINE 或 TRANS_QUAD 减少视觉抖动
+
 	var tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tween.tween_method(func(v): tile_grid_ref.apply_view_settings(v, tile_grid_ref.get_view_zoom()), start_offset, target_offset, 0.15)
 	tween.tween_property(sprite, "rotation", sign(grid_dir.x) * tilt_amount * 2.0, 0.1)
-	
+
 	tween.finished.connect(func():
 		_is_discrete_moving = false
 		create_tween().tween_property(sprite, "rotation", 0.0, 0.1)
 	)
 
 func _sync_logic_state(delta, input_vec):
-	# 更新逻辑位置
 	current_grid_pos = tile_grid_ref.world_to_grid(global_position)
 	current_tile_size = tile_grid_ref.get_scaled_tile_size()
 	
-	# 平滑处理缩放和旋转
 	if sprite.texture:
 		var target_s = current_tile_size / sprite.texture.get_size().x
 		sprite.scale = sprite.scale.lerp(Vector2(target_s, target_s), delta * 15.0)
@@ -125,21 +119,19 @@ func _get_input_direction() -> Vector2:
 		return joystick_ref.get_joystick_vector()
 	return Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 
-func _toggle_bubble_input_mode():
-	if not is_instance_valid(bubble_instance): return
-	bubble_instance.set_text(last_message)
-	if not bubble_instance._is_input_mode: bubble_instance.enter_input_mode()
-	else: bubble_instance.exit_input_mode()
-
 func setup_systems(tile_grid, _joystick):
 	tile_grid_ref = tile_grid
 	joystick_ref = _joystick
 	
-	# 关键：对齐初始瓷砖中心
-	# 屏幕中心 - (0.5 * 缩放后的瓷砖大小) = 网格 0,0 的左上角起始偏移
-	var v_size = get_viewport_rect().size
-	var scaled_half_tile = (tile_grid_ref.tile_size * tile_grid_ref.get_view_zoom()) * 0.5
-	var center_offset = (v_size / 2.0) - Vector2(scaled_half_tile, scaled_half_tile)
+	# --- 强行定位逻辑 ---
+	_center_self() # 先确定玩家在哪
+	var screen_center = global_position
+	var zoom = tile_grid_ref.get_view_zoom()
+	var scaled_tile = tile_grid_ref.tile_size * zoom
 	
-	tile_grid_ref.apply_view_settings(center_offset, tile_grid_ref.get_view_zoom())
-	_center_self()
+	# 计算让 (0,0) 瓷砖中心重合在屏幕中心所需的 Offset
+	# Offset = 目标位置 - (网格坐标 * 尺寸) - (半个尺寸)
+	# 既然我们要定位 (0,0)，那么 (网格坐标 * 尺寸) 就是 0
+	var perfect_offset = screen_center - Vector2(scaled_tile * 0.5, scaled_tile * 0.5)
+	
+	tile_grid_ref.apply_view_settings(perfect_offset, zoom)
