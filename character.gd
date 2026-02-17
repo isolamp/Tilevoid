@@ -1,9 +1,8 @@
 extends CharacterBody2D
 
-# --- 核心配置 (保留原始参数) ---
-@export var move_speed: float = 250.0
-@export var acceleration: float = 0.15
-@export var tilt_amount: float = 0.25
+@export var move_speed: float = 300.0
+@export var acceleration: float = 0.2
+@export var tilt_amount: float = 0.2
 @export var short_press_threshold: float = 0.2
 @export var diagonal_threshold: float = 0.38
 
@@ -13,7 +12,7 @@ var bubble_instance: Control = null
 var tile_grid_ref = null
 var joystick_ref = null
 
-var current_grid_pos: Vector2i = Vector2i(0, 0)
+var current_grid_pos: Vector2i = Vector2i.ZERO
 var current_tile_size: float = 32.0
 var last_known_zoom: float = 1.0
 var last_message: String = ""
@@ -25,10 +24,14 @@ var _last_valid_dir: Vector2 = Vector2.ZERO
 
 func _ready():
 	motion_mode = MOTION_MODE_FLOATING
-	input_pickable = true
 	_setup_nodes()
 	z_index = 10
 	_try_init_bubble()
+	# 初始位置锁定在视口中央
+	_center_self()
+
+func _center_self():
+	global_position = get_viewport_rect().size / 2.0
 
 func _setup_nodes():
 	sprite = Sprite2D.new()
@@ -36,9 +39,8 @@ func _setup_nodes():
 	var tex = load("res://textures/parky.png")
 	if tex:
 		sprite.texture = tex
-		sprite.centered = true
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-
+	
 	collision_shape = CollisionShape2D.new()
 	var shape = CircleShape2D.new()
 	shape.radius = 45.0
@@ -48,123 +50,96 @@ func _setup_nodes():
 func _try_init_bubble():
 	if Global.bubble_scene:
 		bubble_instance = Global.bubble_scene.instantiate()
-		# 修正：初始不设置 visible=false，由 bubble 内部 canvas 控制
 		get_tree().root.add_child.call_deferred(bubble_instance)
-		bubble_instance.text_updated.connect(func(t):
-			last_message = t
-		)
+		bubble_instance.text_updated.connect(func(t): last_message = t)
 	else:
 		get_tree().create_timer(0.5).timeout.connect(_try_init_bubble)
 
-func _input(event):
-	if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.pressed:
-		if is_instance_valid(bubble_instance) and bubble_instance._is_input_mode:
-			return
-
-		var local_pos = to_local(get_global_mouse_position())
-		if Rect2(Vector2(-60, -60), Vector2(120, 120)).has_point(local_pos):
-			_toggle_bubble_input_mode()
-			get_viewport().set_input_as_handled()
-
 func _physics_process(delta):
 	if not tile_grid_ref: return
+	
+	# 强力锁定中心，防止任何物理挤压导致的偏移
+	_center_self()
 
-	# 输入模式下只锁定速度，不干涉显示逻辑
 	if is_instance_valid(bubble_instance) and bubble_instance._is_input_mode:
-		velocity = Vector2.ZERO
 		return
 
-	_handle_grid_sync()
 	var input_vec = _get_input_direction()
 	var is_currently_active = input_vec.length() > 0.1
-	
-	if _is_discrete_moving: return
 
-	if is_currently_active:
-		_last_valid_dir = input_vec
-		_joystick_active_time += delta
-		var s_val = (current_tile_size / 32.0) * 0.8
-		velocity = velocity.move_toward(input_vec * move_speed * s_val, move_speed * acceleration)
-	else:
-		if _last_joystick_state == true and _joystick_active_time < short_press_threshold:
-			if _last_valid_dir.length() > 0.3:
+	if not _is_discrete_moving:
+		if is_currently_active:
+			_last_valid_dir = input_vec
+			_joystick_active_time += delta
+			
+			# 平滑移动地图：使用 delta 保证帧率无关性
+			var move_vec = input_vec * move_speed * (current_tile_size / 32.0) * delta
+			var new_offset = tile_grid_ref.get_view_offset() - move_vec
+			tile_grid_ref.apply_view_settings(new_offset, tile_grid_ref.get_view_zoom())
+		else:
+			if _last_joystick_state and _joystick_active_time < short_press_threshold:
 				_handle_discrete_step()
-		_joystick_active_time = 0.0
-		velocity = velocity.move_toward(Vector2.ZERO, move_speed * 0.5)
+			_joystick_active_time = 0.0
 
 	_last_joystick_state = is_currently_active
-	move_and_slide()
-	_sync_grid_logic_pos()
-	_update_visual_positions(delta, input_vec)
+	_sync_logic_state(delta, input_vec)
 
 func _handle_discrete_step():
-	var grid_dir = Vector2i(0, 0)
+	var grid_dir = Vector2i.ZERO
 	if abs(_last_valid_dir.x) > diagonal_threshold: grid_dir.x = sign(_last_valid_dir.x)
 	if abs(_last_valid_dir.y) > diagonal_threshold: grid_dir.y = sign(_last_valid_dir.y)
 	if grid_dir == Vector2i.ZERO: return
-	
+
 	_is_discrete_moving = true
-	current_grid_pos += grid_dir
-	var target_pos = _get_tile_center_physically(current_grid_pos)
-
-	var move_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-	move_tween.tween_property(self, "global_position", target_pos, 0.2)
-	# 保留原始旋转动画
-	move_tween.tween_property(sprite, "rotation", sign(grid_dir.x) * tilt_amount * 1.5, 0.1)
-
-	move_tween.finished.connect(func():
+	var scaled_size = tile_grid_ref.get_scaled_tile_size()
+	var start_offset = tile_grid_ref.get_view_offset()
+	var target_offset = start_offset - Vector2(grid_dir) * scaled_size
+	
+	# 使用 TRANS_SINE 或 TRANS_QUAD 减少视觉抖动
+	var tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_method(func(v): tile_grid_ref.apply_view_settings(v, tile_grid_ref.get_view_zoom()), start_offset, target_offset, 0.15)
+	tween.tween_property(sprite, "rotation", sign(grid_dir.x) * tilt_amount * 2.0, 0.1)
+	
+	tween.finished.connect(func():
 		_is_discrete_moving = false
 		create_tween().tween_property(sprite, "rotation", 0.0, 0.1)
 	)
 
-func _get_tile_center_physically(g_pos: Vector2i) -> Vector2:
-	var base_pos = tile_grid_ref.grid_to_world(g_pos)
-	var offset = current_tile_size / 2.0
-	return base_pos + Vector2(offset, offset)
+func _sync_logic_state(delta, input_vec):
+	# 更新逻辑位置
+	current_grid_pos = tile_grid_ref.world_to_grid(global_position)
+	current_tile_size = tile_grid_ref.get_scaled_tile_size()
+	
+	# 平滑处理缩放和旋转
+	if sprite.texture:
+		var target_s = current_tile_size / sprite.texture.get_size().x
+		sprite.scale = sprite.scale.lerp(Vector2(target_s, target_s), delta * 15.0)
+		collision_shape.scale = sprite.scale
 
-func _handle_grid_sync():
-	var zoom = tile_grid_ref.get_view_zoom()
-	if abs(zoom - last_known_zoom) > 0.0001:
-		current_tile_size = tile_grid_ref.get_scaled_tile_size()
-		if not _is_discrete_moving:
-			global_position = _get_tile_center_physically(current_grid_pos)
-
-		if sprite.texture:
-			var target_s = current_tile_size / sprite.texture.get_size().x
-			sprite.scale = Vector2(target_s, target_s)
-			collision_shape.scale = sprite.scale
-		last_known_zoom = zoom
-
-func _sync_grid_logic_pos():
-	if tile_grid_ref and not _is_discrete_moving:
-		var check_pos = global_position - Vector2(current_tile_size/2.0, current_tile_size/2.0)
-		current_grid_pos = tile_grid_ref.world_to_grid(check_pos)
-
-func _update_visual_positions(delta, input_vec):
-	if _is_discrete_moving: return
-	var speed_factor = velocity.length() / (move_speed * (current_tile_size / 32.0 + 0.1))
-	var target_rot = clamp(input_vec.x * tilt_amount * speed_factor * 2.0, -tilt_amount, tilt_amount)
-	sprite.rotation = lerp_angle(sprite.rotation, target_rot, delta * 10.0)
-
-func _toggle_bubble_input_mode():
-	if not is_instance_valid(bubble_instance): return
-
-	if not bubble_instance._is_input_mode:
-		# 修改点：不再改变 sprite 和 tile_grid 的 visible
-		# 只传递文本并打开终端界面
-		bubble_instance.set_text(last_message)
-		bubble_instance.enter_input_mode()
-	else:
-		bubble_instance.exit_input_mode()
+	if not _is_discrete_moving:
+		var target_rot = clamp(input_vec.x * tilt_amount * 2.0, -tilt_amount, tilt_amount)
+		sprite.rotation = lerp_angle(sprite.rotation, target_rot, delta * 10.0)
 
 func _get_input_direction() -> Vector2:
 	if joystick_ref and joystick_ref.has_method("is_joystick_active") and joystick_ref.is_joystick_active():
 		return joystick_ref.get_joystick_vector()
 	return Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 
+func _toggle_bubble_input_mode():
+	if not is_instance_valid(bubble_instance): return
+	bubble_instance.set_text(last_message)
+	if not bubble_instance._is_input_mode: bubble_instance.enter_input_mode()
+	else: bubble_instance.exit_input_mode()
+
 func setup_systems(tile_grid, _joystick):
 	tile_grid_ref = tile_grid
 	joystick_ref = _joystick
-	current_grid_pos = Vector2i.ZERO
-	_handle_grid_sync()
-	global_position = _get_tile_center_physically(current_grid_pos)
+	
+	# 关键：对齐初始瓷砖中心
+	# 屏幕中心 - (0.5 * 缩放后的瓷砖大小) = 网格 0,0 的左上角起始偏移
+	var v_size = get_viewport_rect().size
+	var scaled_half_tile = (tile_grid_ref.tile_size * tile_grid_ref.get_view_zoom()) * 0.5
+	var center_offset = (v_size / 2.0) - Vector2(scaled_half_tile, scaled_half_tile)
+	
+	tile_grid_ref.apply_view_settings(center_offset, tile_grid_ref.get_view_zoom())
+	_center_self()
