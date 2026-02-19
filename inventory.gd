@@ -10,9 +10,8 @@ var tile_grid = null
 var slot_rects = []
 
 func _ready():
-	# 必须撑满全屏，否则收不到 GUI 事件
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = MOUSE_FILTER_PASS 
+	mouse_filter = MOUSE_FILTER_PASS
 
 func setup(tt, tg):
 	tile_types = tt
@@ -31,7 +30,6 @@ func _draw():
 	var slot_y = bg_y + slot_margin
 
 	draw_rect(Rect2(start_x, bg_y, total_w, total_h), Color(0, 0, 0, 0.7), true)
-
 	slot_rects.clear()
 	var all_ids = tile_types.get_all_tile_ids()
 

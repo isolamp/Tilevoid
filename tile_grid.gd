@@ -7,19 +7,16 @@ var batch_loader: TileBatchLoader
 var current_tile_type_id: String = "tile_0"
 
 # 动画相关配置
-var _placed_tiles_anim = {} # grid_pos -> {time: float, scale: float}
+var _placed_tiles_anim = {} 
 const PLACED_ANIM_DURATION = 0.2
 const PLACED_START_SCALE = 1.2
 
-# 核心样式配置
-const GLOW_LAYERS = 3           
-const GLOW_MAX_MARGIN = 12.0    
-const FIXED_GLOW_INTENSITY = 0.8 
-
-# --- 核心：内部淡色像素暗角 (模拟堆叠感) ---
-const VIGNETTE_LAYERS = 4       # 4层叠加，逐层向内缩进
-const VIGNETTE_PX_STEP = 2.0    # 每层缩进 2 像素
-const VIGNETTE_OPACITY = 0.15   # 每层叠加的浓度（不加黑，仅加深色相）
+# --- 像素纹理样式配置 ---
+const STRIPE_HEIGHT = 4.0      
+const LINE_THICKNESS = 1.0     
+const BORDER_WIDTH = 0.8       
+const L_SHADOW_WIDTH = 2.0     
+const SEVEN_HIGHLIGHT_WIDTH = 1.5 
 
 func _ready():
 	data_manager = TileDataManager.new()
@@ -33,6 +30,9 @@ func _ready():
 
 func set_tile_types_node(node):
 	if node: data_manager.setup(node, 50000)
+
+func set_current_tile_type_id(type_id: String): 
+	current_tile_type_id = type_id
 
 func place_test_tile():
 	if not has_tile_at(Vector2i.ZERO): activate_tile(Vector2i.ZERO)
@@ -75,9 +75,6 @@ func deactivate_tile(grid_pos: Vector2i, animate: bool = true):
 
 func has_tile_at(grid_pos: Vector2i) -> bool: return data_manager.has_tile_at(grid_pos)
 
-func set_current_tile_type_id(type_id: String): 
-	current_tile_type_id = type_id
-
 func _process(delta):
 	var needs_redraw = false
 	if _placed_tiles_anim.size() > 0:
@@ -85,7 +82,7 @@ func _process(delta):
 		for gp in _placed_tiles_anim:
 			_placed_tiles_anim[gp].time -= delta
 			var t = 1.0 - (_placed_tiles_anim[gp].time / PLACED_ANIM_DURATION)
-			_placed_tiles_anim[gp].scale = lerp(PLACED_START_SCALE, 1.0, clamp(t, 0, 1))
+			_placed_tiles_anim[gp].scale = lerp(PLACED_START_SCALE, 1.0, clamp(t, 0.0, 1.0))
 			if _placed_tiles_anim[gp].time <= 0: to_remove.append(gp)
 		for gp in to_remove: _placed_tiles_anim.erase(gp)
 		needs_redraw = true
@@ -96,71 +93,105 @@ func _process(delta):
 
 func _draw():
 	var visible_cache = view_manager.update_visible_tiles_cache(data_manager.active_tiles, data_manager.tile_types_node)
+	var z = get_view_zoom()
 	
+	visible_cache.sort_custom(func(a, b):
+		var pos_a = world_to_grid(a.rect.position + a.rect.size * 0.5)
+		var pos_b = world_to_grid(b.rect.position + b.rect.size * 0.5)
+		if pos_a.y != pos_b.y: return pos_a.y < pos_b.y
+		return pos_a.x < pos_b.x
+	)
+
 	for cached in visible_cache:
 		var center_pos = cached.rect.position + cached.rect.size * 0.5
 		var g_pos = world_to_grid(center_pos)
-		
-		# 1. 外部光晕
-		_draw_glow_edges(g_pos, cached.rect, cached.color)
-		
-		# 2. 瓷砖本体 (处理缩放)
 		var target_rect = cached.rect
+		
 		if _placed_tiles_anim.has(g_pos):
 			var anim = _placed_tiles_anim[g_pos]
 			var anim_size = cached.rect.size * anim.scale
 			target_rect = Rect2(center_pos - anim_size * 0.5, anim_size)
 		
-		# 3. 核心渲染逻辑
-		_draw_stacked_vignette(target_rect, cached.color)
+		_draw_dynamic_retro_tile(target_rect, cached.color, z, g_pos)
 
-	# 绘制碎裂
 	var broken_tiles = data_manager.get_broken_tiles()
 	for key in broken_tiles:
 		for piece in broken_tiles[key].pieces:
 			var p_size = piece.size * piece.scale
 			draw_rect(Rect2(piece.position - Vector2(p_size*0.5, p_size*0.5), Vector2(p_size, p_size)), Color(piece.color, piece.alpha), true)
 
-# 真正的“淡色暗角”：通过逐层叠加同色系透明层来增加边缘浓度
-func _draw_stacked_vignette(rect: Rect2, base_color: Color):
-	var z = get_view_zoom()
-	var step = VIGNETTE_PX_STEP * z
+func _get_mixed_border_color(base_c: Color, neighbor_pos: Vector2i) -> Color:
+	var neighbor_id = data_manager.active_tiles.get(neighbor_pos)
+	var neighbor_c = data_manager.tile_types_node.get_color_by_id(neighbor_id) if neighbor_id else base_c
 	
-	# 先铺满 100% 原始色作为中心基准
-	draw_rect(rect, base_color, true)
-	
-	# 向内进行透明层堆叠，形成明显的阶梯感
-	# 边缘重合最多，颜色最浓；中心重合最少，保留原始淡色
-	for i in range(VIGNETTE_LAYERS):
-		var alpha = VIGNETTE_OPACITY * (float(VIGNETTE_LAYERS - i) / VIGNETTE_LAYERS)
-		# 核心：使用同色相、低明度的透明色进行物理堆叠
-		var layer_color = Color(base_color.r * 0.8, base_color.g * 0.8, base_color.b * 0.8, alpha)
-		
-		# 计算这一层的“框”的范围
-		var inset = i * step
-		var layer_rect = rect.grow(-inset)
-		
-		if layer_rect.size.x <= 0 or layer_rect.size.y <= 0: break
-		
-		# 绘制空心边框，通过物理重叠增加饱和度/对比度
-		draw_rect(layer_rect, layer_color, false, step)
+	# 混合两种颜色 (如果是同色，混合结果还是原色)
+	var mixed = base_c.lerp(neighbor_c, 0.5)
+	# 统一进行深色处理：降低明度(v)，提高饱和度(s)以保证色彩不发灰
+	return Color.from_hsv(mixed.h, clamp(mixed.s + 0.2, 0.0, 1.0), mixed.v * 0.45)
 
-func _draw_glow_edges(g_pos: Vector2i, rect: Rect2, color: Color):
-	var neighbors = {"up": Vector2i(g_pos.x, g_pos.y - 1), "down": Vector2i(g_pos.x, g_pos.y + 1), "left": Vector2i(g_pos.x - 1, g_pos.y), "right": Vector2i(g_pos.x + 1, g_pos.y)}
-	for dir in neighbors:
-		if not data_manager.has_tile_at(neighbors[dir]):
-			var base_alpha = 0.35 
-			for i in range(1, GLOW_LAYERS + 1):
-				var layer_ext = (GLOW_MAX_MARGIN / GLOW_LAYERS) * i * get_view_zoom()
-				var layer_alpha = base_alpha / i
-				var glow_color = Color(color, layer_alpha)
-				var glow_rect: Rect2
-				match dir:
-					"up": glow_rect = Rect2(rect.position.x, rect.position.y - layer_ext, rect.size.x, layer_ext)
-					"down": glow_rect = Rect2(rect.position.x, rect.position.y + rect.size.y, rect.size.x, layer_ext)
-					"left": glow_rect = Rect2(rect.position.x - layer_ext, rect.position.y, layer_ext, rect.size.y)
-					"right": glow_rect = Rect2(rect.position.x + rect.size.x, rect.position.y, layer_ext, rect.size.y)
-				draw_rect(glow_rect, glow_color, true)
+func _draw_dynamic_retro_tile(rect: Rect2, base_color: Color, z: float, g_pos: Vector2i):
+	var b_w = BORDER_WIDTH * z
+	var l_s = L_SHADOW_WIDTH * z
+	var s_h = SEVEN_HIGHLIGHT_WIDTH * z
+	
+	# 默认独立边界色（用于没有邻居的情况）
+	var solo_border = Color.from_hsv(base_color.h, clamp(base_color.s + 0.2, 0.0, 1.0), base_color.v * 0.4)
+	
+	# A. 动态边界绘制
+	var dirs = [
+		{"dir": Vector2i.UP, "rect": Rect2(rect.position.x, rect.position.y, rect.size.x, b_w)},
+		{"dir": Vector2i.DOWN, "rect": Rect2(rect.position.x, rect.end.y - b_w, rect.size.x, b_w)},
+		{"dir": Vector2i.LEFT, "rect": Rect2(rect.position.x, rect.position.y, b_w, rect.size.y)},
+		{"dir": Vector2i.RIGHT, "rect": Rect2(rect.end.x - b_w, rect.position.y, b_w, rect.size.y)}
+	]
+	
+	for d in dirs:
+		if has_tile_at(g_pos + d.dir):
+			# 存在邻居：绘制混合深色连线
+			draw_rect(d.rect, _get_mixed_border_color(base_color, g_pos + d.dir), true)
+		else:
+			# 无邻居：绘制默认深色勾边
+			draw_rect(d.rect, solo_border, true)
+
+	# B. 填充
+	var inner_rect = rect.grow(-b_w)
+	if inner_rect.size.x <= 0 or inner_rect.size.y <= 0: return
+	draw_rect(inner_rect, base_color, true)
+	
+	# C. 内部高光与阴影
+	var high_col = base_color.lightened(0.4)
+	var shad_col = base_color.darkened(0.3)
+	
+	draw_rect(Rect2(inner_rect.position.x, inner_rect.position.y, inner_rect.size.x, s_h), high_col, true)
+	draw_rect(Rect2(inner_rect.end.x - s_h, inner_rect.position.y, s_h, inner_rect.size.y), high_col, true)
+	draw_rect(Rect2(inner_rect.position.x, inner_rect.position.y, l_s, inner_rect.size.y), shad_col, true)
+	draw_rect(Rect2(inner_rect.position.x, inner_rect.end.y - l_s, inner_rect.size.x, l_s), shad_col, true)
+	
+	# D. 纹理条纹
+	var h_stripe = STRIPE_HEIGHT * z
+	var line_t = LINE_THICKNESS * z
+	var y_shift = fmod(abs(hash(g_pos)) * 0.1, h_stripe)
+	var curr_y = inner_rect.position.y - y_shift
+	
+	while curr_y < inner_rect.end.y:
+		if curr_y >= inner_rect.position.y:
+			var line_rect = Rect2(inner_rect.position.x, curr_y, inner_rect.size.x, line_t)
+			var clip = line_rect.intersection(inner_rect)
+			if clip.size.y > 0: draw_rect(clip, base_color.darkened(0.15), true)
+			
+			var h_pos_y = curr_y + line_t 
+			if h_pos_y < inner_rect.end.y:
+				var h_rect = Rect2(inner_rect.position.x, h_pos_y, inner_rect.size.x, line_t)
+				var h_clip = h_rect.intersection(inner_rect)
+				if h_clip.size.y > 0: draw_rect(h_clip, base_color.lightened(0.15), true)
+		curr_y += h_stripe
+
+	# E. 顶点颜色映射
+	var cp = max(line_t * 2.0, b_w * 2.0)
+	draw_rect(Rect2(rect.position, Vector2(cp, cp)), high_col, true)
+	draw_rect(Rect2(Vector2(rect.end.x - cp, rect.position.y), Vector2(cp, cp)), high_col, true)
+	draw_rect(Rect2(Vector2(rect.position.x, rect.end.y - cp), Vector2(cp, cp)), shad_col, true)
+	draw_rect(Rect2(rect.end - Vector2(cp, cp), Vector2(cp, cp)), shad_col, true)
 
 func _on_tile_load_request(gp): activate_tile(gp)
 func _on_batch_complete():
