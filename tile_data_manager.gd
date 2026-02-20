@@ -5,7 +5,6 @@ var active_tiles = {}
 var broken_tiles = {}
 var tile_types_node = null
 var current_tile_type_id: String = "tile_0"
-var debug_enabled = false # 无限模式下关闭频繁打印以保护性能
 
 func setup(tile_types_ref, _config_max_tiles: int = 0):
 	tile_types_node = tile_types_ref
@@ -19,10 +18,10 @@ func has_tile_at(grid_pos: Vector2i) -> bool:
 func activate_tile(grid_pos: Vector2i, tile_type_id: String = "") -> bool:
 	var type_id = tile_type_id if tile_type_id != "" else current_tile_type_id
 	var key = _pos_to_key(grid_pos)
-	if not active_tiles.has(key):
-		active_tiles[key] = type_id
-		return true
-	return false
+	
+	# 允许覆盖：无论是否存在，直接设置/更新类型
+	active_tiles[key] = type_id
+	return true
 
 func deactivate_tile(grid_pos: Vector2i) -> Dictionary:
 	var key = _pos_to_key(grid_pos)
@@ -58,7 +57,7 @@ func create_broken_animation(tile_data: Dictionary, tile_center_world: Vector2, 
 			if tile.id == tile_data.type_id:
 				tile_color = tile.color
 				break
-	broken_tiles[tile_data.key] = {
+	broken_tiles[tile_data.key + str(Time.get_ticks_msec())] = {
 		"pieces": _create_pieces(tile_center_world, tile_color, tile_size),
 		"timer": 0.0
 	}
