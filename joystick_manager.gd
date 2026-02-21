@@ -1,23 +1,12 @@
 extends CanvasLayer
-
 class_name JoystickManager
 
 var joystick: VirtualJoystick = null
 
 func _ready():
-	print("🎮 摇杆管理器启动")
-	
-	# 创建虚拟摇杆
+	layer = 110
 	joystick = VirtualJoystick.new()
+	joystick.name = "VirtualJoystick" # 确保名字固定，方便 touch_input 查找
 	add_child(joystick)
-	
-	print("✅ 摇杆创建完成")
 
-func get_joystick() -> VirtualJoystick:
-	return joystick
-
-func toggle_joystick() -> bool:
-	if joystick:
-		joystick.visible = not joystick.visible
-		return joystick.visible
-	return false
+func get_joystick() -> VirtualJoystick: return joystick

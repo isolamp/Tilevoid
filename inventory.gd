@@ -12,15 +12,18 @@ var is_dragging = false
 var drag_from_slot = -1
 var drag_pos = Vector2.ZERO
 var inventory_rect = Rect2()
+var interaction_origin_in_ui = false
 
-var interaction_origin_in_ui = false 
+# --- 长按与移动逻辑 ---
+var press_time = 0.0
+const LONG_PRESS_THRESHOLD = 0.25 # 长按阈值（秒）
+var is_moving_inventory = false
+var inventory_offset = Vector2.ZERO # 用于存储拖拽带来的偏移量
 
 # --- 动画与光晕配置 ---
 var particles = []
 const PARTICLE_LIFETIME = 0.5
-var slot_flash_intensities = [] 
-
-# 借鉴自 tile_grid 的光晕配置
+var slot_flash_intensities = []
 const GLOW_LAYERS = 3
 const GLOW_MAX_MARGIN = 12.0
 const BASE_GLOW_ALPHA = 0.25
@@ -38,25 +41,32 @@ func setup(tt, tg):
 
 func _process(delta):
 	var redraw_needed = false
+	
+	if interaction_origin_in_ui and drag_from_slot == 9 and not is_moving_inventory:
+		press_time += delta
+		if press_time > LONG_PRESS_THRESHOLD:
+			is_moving_inventory = true
+			redraw_needed = true
+
 	for i in range(slot_flash_intensities.size()):
 		if slot_flash_intensities[i] > 0:
 			slot_flash_intensities[i] = move_toward(slot_flash_intensities[i], 0.0, delta * 5.0)
 			redraw_needed = true
 
-	if particles.size() > 0:
+	var i = particles.size() - 1
+	while i >= 0:
+		var p = particles[i]
+		p.life -= delta
+		if p.life <= 0: 
+			particles.remove_at(i)
+		else:
+			p.pos += p.vel * delta
+			p.vel.y += 1200 * delta
+			p.rot += 10 * delta
+		i -= 1
 		redraw_needed = true
-		var i = particles.size() - 1
-		while i >= 0:
-			var p = particles[i]
-			p.life -= delta
-			if p.life <= 0: particles.remove_at(i)
-			else:
-				p.pos += p.vel * delta
-				p.vel.y += 1200 * delta
-				p.rot += 10 * delta
-			i -= 1
-	
-	if redraw_needed or is_dragging:
+		
+	if redraw_needed or is_dragging or is_moving_inventory:
 		queue_redraw()
 
 func spawn_pixel_burst(pos: Vector2, count: int = 3, size_mult: float = 1.0, is_extreme: bool = false):
@@ -78,30 +88,54 @@ func _input(event):
 		if event.pressed:
 			if inventory_rect.has_point(event.position):
 				interaction_origin_in_ui = true
+				press_time = 0.0
 				_check_slot_interaction(event.position, true)
 			else:
 				interaction_origin_in_ui = false
 		else:
+			# 抬起逻辑
+			if drag_from_slot == 9 and not is_moving_inventory and press_time < LONG_PRESS_THRESHOLD:
+				toggle_inventory_menu()
+			
 			if is_dragging:
 				_handle_drop(event.position)
+			
 			is_dragging = false
+			is_moving_inventory = false
 			drag_from_slot = -1
 			interaction_origin_in_ui = false
+			press_time = 0.0
 			queue_redraw()
 
 	elif event is InputEventScreenDrag:
 		drag_pos = event.position
 		if not interaction_origin_in_ui: return
+		
+		if is_moving_inventory:
+			# 整体移动并增加边界检测，防止飞出屏幕
+			inventory_offset += event.relative
+			var view_size = get_viewport_rect().size
+			var total_w = total_slots * slot_size
+			var base_x = (view_size.x - total_w) / 2
+			var base_y = view_size.y - slot_size - (view_size.y * 0.12)
 			
+			# 限制偏移量，保证整个矩形在屏幕内 (留出一点边距)
+			inventory_offset.x = clamp(inventory_offset.x, -base_x + 10, view_size.x - base_x - total_w - 10)
+			inventory_offset.y = clamp(inventory_offset.y, -base_y + 10, view_size.y - base_y - slot_size - 10)
+			
+			queue_redraw()
+			return
+
 		if inventory_rect.has_point(event.position):
-			var idx = int(floor((event.position.x - inventory_rect.position.x) / slot_size))
+			var local_x = event.position.x - inventory_rect.position.x
+			var idx = int(floor(local_x / slot_size))
 			idx = int(clamp(idx, 0, hotbar_count - 1))
 			
-			if not is_dragging:
+			if not is_dragging and drag_from_slot != 9:
 				if idx != current_selected:
 					select_slot(idx)
 					trigger_slot_feedback(idx, false)
-			else:
+			elif is_dragging and drag_from_slot != 9:
 				if idx != current_selected:
 					select_slot(idx)
 					drag_from_slot = idx
@@ -116,41 +150,40 @@ func _draw():
 	slot_size = clamp(view_size.x / 13.0, 80, 100)
 	var p_size = 4
 	var total_w = total_slots * slot_size
-	var start_x = (view_size.x - total_w) / 2
+	
+	var base_start_x = (view_size.x - total_w) / 2
 	var bottom_margin = view_size.y * 0.12
-	var slot_y = view_size.y - slot_size - bottom_margin
+	var base_slot_y = view_size.y - slot_size - bottom_margin
 	
-	inventory_rect = Rect2(start_x, slot_y, total_w, slot_size)
+	var current_inventory_pos = Vector2(base_start_x, base_slot_y) + inventory_offset
+	inventory_rect = Rect2(current_inventory_pos, Vector2(total_w, slot_size))
 	
-	# 1. 绘制借鉴自 tile_grid 的外部多层光晕
 	_draw_inventory_glow(inventory_rect.grow(p_size))
-	
-	# 2. 绘制黑色底板
 	draw_rect(inventory_rect.grow(p_size), Color.BLACK, true)
 	
-	# 3. 槽位渲染
 	slot_rects.clear()
 	var all_ids = tile_types.get_all_tile_ids()
 	
 	for i in range(total_slots):
-		var rect = Rect2(start_x + i * slot_size, slot_y, slot_size, slot_size)
+		var rect = Rect2(current_inventory_pos.x + i * slot_size, current_inventory_pos.y, slot_size, slot_size)
 		slot_rects.append(rect)
 		
 		var bg_col = Color(0.12, 0.12, 0.14)
 		if slot_flash_intensities[i] > 0:
 			bg_col = bg_col.lerp(Color.WHITE, slot_flash_intensities[i])
+			
 		draw_rect(rect, bg_col, true)
 		
 		if i == current_selected and i < 9:
 			_draw_static_border(rect)
-		
+			
 		if i < total_slots - 1:
 			draw_rect(Rect2(rect.end.x - 2, rect.position.y, 2, slot_size), Color.BLACK)
-		
+			
 		if i == 9:
 			var center = rect.get_center()
 			var dot_col = Color.BLACK if slot_flash_intensities[i] > 0.5 else Color.WHITE
-			for dot in [-1, 0, 1]: 
+			for dot in [-1, 0, 1]:
 				draw_rect(Rect2(center.x + (dot * 18) - 4, center.y - 4, 8, 8), dot_col)
 		elif i < all_ids.size():
 			var icon_color = tile_types.get_color_by_id(all_ids[i])
@@ -163,19 +196,16 @@ func _draw():
 		var alpha = p.life / PARTICLE_LIFETIME
 		draw_set_transform(p.pos, p.rot, Vector2.ONE)
 		draw_rect(Rect2(-p.size/2, -p.size/2, p.size, p.size), Color(1, 1, 1, alpha), true)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_inventory_glow(base_rect: Rect2):
-	# 这里的颜色取“当前选中物品”的颜色，如果没有则用冷灰色
 	var all_ids = tile_types.get_all_tile_ids()
-	var theme_color = Color(0.6, 0.7, 1.0) # 默认冷光
+	var theme_color = Color(0.6, 0.7, 1.0)
 	if current_selected < all_ids.size():
 		theme_color = tile_types.get_color_by_id(all_ids[current_selected])
-
 	for i in range(1, GLOW_LAYERS + 1):
 		var ext = (GLOW_MAX_MARGIN / GLOW_LAYERS) * i
 		var alpha = BASE_GLOW_ALPHA / i
-		# 向外扩散热扩散感
 		draw_rect(base_rect.grow(ext), Color(theme_color, alpha), false, 2.0)
 
 func _draw_static_border(rect: Rect2):
@@ -216,14 +246,12 @@ func trigger_slot_feedback(idx: int, extreme: bool):
 func _check_slot_interaction(pos: Vector2, is_initial_press: bool):
 	for i in range(slot_rects.size()):
 		if slot_rects[i].has_point(pos):
+			drag_from_slot = i
+			drag_pos = pos
 			if i == 9:
-				if is_initial_press:
-					trigger_slot_feedback(9, true)
-					get_tree().create_timer(0.08).timeout.connect(toggle_inventory_menu)
+				trigger_slot_feedback(9, true)
 			else:
 				is_dragging = true
-				drag_from_slot = i
-				drag_pos = pos
 				select_slot(i)
 				trigger_slot_feedback(i, is_initial_press)
 			return
@@ -241,7 +269,7 @@ func select_slot(index):
 		var all_ids = tile_types.get_all_tile_ids()
 		if index < all_ids.size() and tile_grid:
 			tile_grid.set_current_tile_type_id(all_ids[index])
-		queue_redraw()
+	queue_redraw()
 
 func toggle_inventory_menu():
 	var menu = get_parent().get_node_or_null("InventoryMenu")
