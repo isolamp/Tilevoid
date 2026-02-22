@@ -27,6 +27,10 @@ Global="*res://Global.gd"
 window/size/viewport_width=1024
 window/size/viewport_height=768
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/gloot/plugin.cfg")
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

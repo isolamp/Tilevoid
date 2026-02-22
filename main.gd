@@ -15,26 +15,24 @@ var character
 var player_camera: Camera2D
 var _joystick_manager: CanvasLayer
 var _start_screen_node: Control
+var enemy_manager: Node2D # 新增敌人管理引用
 
 var _resources_ready: bool = false
 var _transition_started: bool = false
 
 func _ready():
-	# 基础节点隐藏逻辑
 	if tile_grid:
 		tile_grid.modulate.a = 0
 		tile_grid.visible = false
-	if meteors_node: 
+	if meteors_node:
 		meteors_node.visible = false
 
-	# 设置背景层
 	background_layer = CanvasLayer.new()
 	background_layer.layer = -100
 	add_child(background_layer)
 	if background_node: background_node.reparent(background_layer)
 	if stars_node: stars_node.reparent(background_layer)
 
-	# 处理启动屏幕
 	var start_layer = CanvasLayer.new()
 	start_layer.layer = 115
 	add_child(start_layer)
@@ -42,7 +40,6 @@ func _ready():
 	_start_screen_node.set_script(load("res://start.gd"))
 	start_layer.add_child(_start_screen_node)
 
-	# 如果是重启，直接干掉启动层
 	if Global.is_restarting:
 		start_layer.visible = false
 		_start_screen_node.modulate.a = 0
@@ -76,10 +73,16 @@ func _deferred_create_nodes():
 	inventory_layer.add_child(inventory_menu)
 
 	character = CharacterBody2D.new()
+	character.name = "Character" # 必须命名以便 Catto 查找
 	character.set_script(load("res://character.gd"))
 	character.modulate.a = 0
 	character.visible = false
 	add_child(character)
+
+	# --- 实例化敌人管理器 ---
+	enemy_manager = Node2D.new()
+	enemy_manager.set_script(load("res://Red.gd"))
+	add_child(enemy_manager)
 
 	player_camera = Camera2D.new()
 	player_camera.position_smoothing_enabled = true
@@ -94,13 +97,11 @@ func _deferred_create_nodes():
 
 	await get_tree().process_frame
 	_finalize_logic_connections()
-
 	_resources_ready = true
-	
-	# 重启逻辑判定
+
 	if Global.is_restarting:
 		_instant_start()
-		Global.is_restarting = false # 用完重置
+		Global.is_restarting = false
 	else:
 		if _start_screen_node.has_method("enable_skip"):
 			_start_screen_node.enable_skip()
@@ -110,7 +111,6 @@ func _finalize_logic_connections():
 	input_handler = Node.new()
 	input_handler.set_script(load("res://" + ("touch" if platform in ["Android", "iOS"] else "mouse") + "_input.gd"))
 	add_child(input_handler)
-
 	input_handler.tile_grid = tile_grid
 	input_handler.inventory = inventory
 	input_handler.character = character
@@ -125,7 +125,6 @@ func _finalize_logic_connections():
 		character.setup_systems(tile_grid, null)
 	player_camera.make_current()
 
-# 新增：瞬间开局逻辑，跳过所有渐变
 func _instant_start():
 	_transition_started = true
 	if tile_grid:
@@ -134,32 +133,25 @@ func _instant_start():
 	if character:
 		character.visible = true
 		character.modulate.a = 1.0
-	
 	if meteors_node:
 		meteors_node.visible = true
 		meteors_node.reparent(background_layer)
-	
 	if _joystick_manager: _joystick_manager.visible = true
 	if inventory_layer: inventory_layer.visible = true
 	if input_handler and input_handler.has_method("set_active"):
 		input_handler.set_active(true)
-	
-	# 销毁启动层节点
 	var start_parent = _start_screen_node.get_parent()
 	if start_parent: start_parent.queue_free()
 
 func _try_crossfade_transition():
 	if not _resources_ready or _transition_started: return
 	_transition_started = true
-
 	if tile_grid: tile_grid.visible = true
 	if character: character.visible = true
-
 	var tw = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(tile_grid, "modulate:a", 1.0, 1.2)
 	tw.tween_property(character, "modulate:a", 1.0, 1.2)
 	tw.tween_property(_start_screen_node, "modulate:a", 0.0, 0.8)
-
 	tw.tween_callback(func():
 		if meteors_node:
 			meteors_node.visible = true
@@ -169,7 +161,6 @@ func _try_crossfade_transition():
 		if input_handler and input_handler.has_method("set_active"):
 			input_handler.set_active(true)
 	).set_delay(0.5)
-
 	tw.chain().tween_callback(func():
 		_start_screen_node.get_parent().queue_free()
 	)
