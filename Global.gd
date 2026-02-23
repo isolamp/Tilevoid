@@ -2,20 +2,20 @@ extends Node
 
 signal resources_fully_loaded
 
-# 资源路径常量 - 集中管理
 const PATHS = {
 	"FONT": "res://fonts/unifont.ttf",
 	"SOUND_TYPE": "res://sounds/parky.ogg",
 	"SOUND_MUSIC_START": "res://musics/beginning.ogg",
+	"SOUND_MUSIC_MAIN": "res://musics/starfield.ogg", # 新增
 	"SCENE_BUBBLE": "res://Bubble.tscn"
 }
 
 var chat_font: FontFile
 var type_sound: AudioStream
 var music_beginning: AudioStream
+var music_main: AudioStream # 新增
 var bubble_scene: PackedScene
 
-var font_size: int = 32
 var _is_loaded: bool = false
 var is_restarting: bool = false
 
@@ -35,9 +35,9 @@ func _check_loading():
 		chat_font = ResourceLoader.load_threaded_get(PATHS.FONT)
 		type_sound = ResourceLoader.load_threaded_get(PATHS.SOUND_TYPE)
 		music_beginning = ResourceLoader.load_threaded_get(PATHS.SOUND_MUSIC_START)
+		music_main = ResourceLoader.load_threaded_get(PATHS.SOUND_MUSIC_MAIN)
 		bubble_scene = ResourceLoader.load_threaded_get(PATHS.SCENE_BUBBLE)
-		
-		# 字体渲染优化
+
 		chat_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 		chat_font.generate_mipmaps = false
 		chat_font.hinting = TextServer.HINTING_NONE
@@ -45,6 +45,5 @@ func _check_loading():
 		
 		_is_loaded = true
 		resources_fully_loaded.emit()
-		print("✅ Global: All resources hot and ready.")
 	else:
 		get_tree().process_frame.connect(_check_loading, CONNECT_ONE_SHOT)
