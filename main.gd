@@ -15,7 +15,8 @@ var character
 var player_camera: Camera2D
 var _joystick_manager: CanvasLayer
 var _start_screen_node: Control
-var enemy_manager: Node2D # 新增敌人管理引用
+var enemy_manager: Node2D
+var _bgm_player: AudioStreamPlayer # 新增音乐播放器
 
 var _resources_ready: bool = false
 var _transition_started: bool = false
@@ -26,16 +27,23 @@ func _ready():
 		tile_grid.visible = false
 	if meteors_node:
 		meteors_node.visible = false
-
+	
 	background_layer = CanvasLayer.new()
 	background_layer.layer = -100
 	add_child(background_layer)
+	
 	if background_node: background_node.reparent(background_layer)
 	if stars_node: stars_node.reparent(background_layer)
+	
+	# 初始化背景音乐播放器
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.bus = "Music" # 建议在编辑器里创建一个名为 Music 的 Bus
+	add_child(_bgm_player)
 
 	var start_layer = CanvasLayer.new()
 	start_layer.layer = 115
 	add_child(start_layer)
+	
 	_start_screen_node = Control.new()
 	_start_screen_node.set_script(load("res://start.gd"))
 	start_layer.add_child(_start_screen_node)
@@ -43,7 +51,7 @@ func _ready():
 	if Global.is_restarting:
 		start_layer.visible = false
 		_start_screen_node.modulate.a = 0
-
+	
 	_start_screen_node.connect("user_skipped", _try_crossfade_transition)
 	_async_prepare_world()
 
@@ -73,13 +81,12 @@ func _deferred_create_nodes():
 	inventory_layer.add_child(inventory_menu)
 
 	character = CharacterBody2D.new()
-	character.name = "Character" # 必须命名以便 Catto 查找
+	character.name = "Character"
 	character.set_script(load("res://character.gd"))
 	character.modulate.a = 0
 	character.visible = false
 	add_child(character)
 
-	# --- 实例化敌人管理器 ---
 	enemy_manager = Node2D.new()
 	enemy_manager.set_script(load("res://Red.gd"))
 	add_child(enemy_manager)
@@ -97,7 +104,14 @@ func _deferred_create_nodes():
 
 	await get_tree().process_frame
 	_finalize_logic_connections()
+	
+	# 资源就绪后的逻辑
 	_resources_ready = true
+	
+	# 如果不是重启（即首次进入 start 界面），播放音乐
+	if not Global.is_restarting and Global.music_beginning:
+		_bgm_player.stream = Global.music_beginning
+		_bgm_player.play()
 
 	if Global.is_restarting:
 		_instant_start()
@@ -140,6 +154,12 @@ func _instant_start():
 	if inventory_layer: inventory_layer.visible = true
 	if input_handler and input_handler.has_method("set_active"):
 		input_handler.set_active(true)
+	
+	# 瞬间开始时淡出或停止音乐
+	var tw = create_tween()
+	tw.tween_property(_bgm_player, "volume_db", -80.0, 0.5)
+	tw.tween_callback(_bgm_player.stop)
+	
 	var start_parent = _start_screen_node.get_parent()
 	if start_parent: start_parent.queue_free()
 
@@ -148,10 +168,15 @@ func _try_crossfade_transition():
 	_transition_started = true
 	if tile_grid: tile_grid.visible = true
 	if character: character.visible = true
+	
 	var tw = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(tile_grid, "modulate:a", 1.0, 1.2)
 	tw.tween_property(character, "modulate:a", 1.0, 1.2)
 	tw.tween_property(_start_screen_node, "modulate:a", 0.0, 0.8)
+	
+	# 音乐随转场淡出
+	tw.tween_property(_bgm_player, "volume_db", -80.0, 1.5)
+	
 	tw.tween_callback(func():
 		if meteors_node:
 			meteors_node.visible = true
@@ -161,6 +186,8 @@ func _try_crossfade_transition():
 		if input_handler and input_handler.has_method("set_active"):
 			input_handler.set_active(true)
 	).set_delay(0.5)
+	
 	tw.chain().tween_callback(func():
+		_bgm_player.stop()
 		_start_screen_node.get_parent().queue_free()
 	)
