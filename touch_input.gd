@@ -8,11 +8,12 @@ var menu_node = null
 
 var is_active: bool = false
 var active_drag_touch_index: int = -1
-var drag_mode: int = 0 
+var drag_mode: int = 0
 var last_handled_grid_pos: Vector2i = Vector2i(-999, -999)
 var last_screen_pos: Vector2 = Vector2.ZERO
 
 const MAX_INTERPOLATION_STEPS = 10
+const CHARACTER_INTERACT_RADIUS = 75.0 # 判定区域大小
 
 # 粒子系统专用层
 var _particle_layer: CanvasLayer
@@ -29,15 +30,18 @@ func _ready():
 func _process(_delta):
 	if not is_active or active_drag_touch_index == -1: return
 	
+	# 如果是纯点击角色模式（drag_mode 0），不执行滑动放砖
+	if drag_mode == 0: return
+
 	var world_pos = get_viewport().get_canvas_transform().affine_inverse() * last_screen_pos
 	var grid_pos = tile_grid.world_to_grid(world_pos)
-	
+
 	if grid_pos != last_handled_grid_pos:
 		_handle_line_action(grid_pos, last_screen_pos)
 
 func _input(event):
 	if not is_active or not tile_grid: return
-	
+
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		if _is_pos_blocked(event.position, event.index):
 			if event is InputEventScreenTouch and not event.pressed:
@@ -46,34 +50,53 @@ func _input(event):
 
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			var world_pos = get_viewport().get_canvas_transform().affine_inverse() * event.position
-			var grid_pos = tile_grid.world_to_grid(world_pos)
-			
-			# --- 核心改动：不再直接 return，允许在角色脚下放砖 ---
-			if character and character.visible and grid_pos == character.current_grid_pos:
-				character._toggle_bubble_input_mode()
-				# 如果你希望点角色时【只】弹气泡不放砖，就在这里加 return
-				# 如果希望气泡和放砖同时发生（丝滑感），就不加 return
-			
 			active_drag_touch_index = event.index
 			last_screen_pos = event.position
 			
-			var key = "%d,%d" % [grid_pos.x, grid_pos.y]
-			var existing_id = ""
-			if tile_grid.data_manager:
-				existing_id = tile_grid.data_manager.active_tiles.get(key, "")
+			var world_pos = get_viewport().get_canvas_transform().affine_inverse() * event.position
+			var grid_pos = tile_grid.world_to_grid(world_pos)
 			
-			var current_id = tile_grid.current_tile_type_id
-			drag_mode = 2 if (existing_id != "" and existing_id == current_id) else 1
+			# --- 角色判定逻辑 ---
+			var is_near_character = false
+			if character and character.visible:
+				var char_screen_pos = get_viewport().get_canvas_transform() * character.global_position
+				if event.position.distance_to(char_screen_pos) < CHARACTER_INTERACT_RADIUS:
+					is_near_character = true
+					character._toggle_bubble_input_mode()
 			
-			_do_action(grid_pos, event.position, true)
-			last_handled_grid_pos = grid_pos
+			if is_near_character:
+				# 点击角色时，设置 drag_mode 为 0 (无效模式)，防止点击瞬间放砖
+				drag_mode = 0 
+				last_handled_grid_pos = grid_pos
+			else:
+				# 正常点击瓷砖逻辑
+				var key = "%d,%d" % [grid_pos.x, grid_pos.y]
+				var existing_id = ""
+				if tile_grid.data_manager:
+					existing_id = tile_grid.data_manager.active_tiles.get(key, "")
+				
+				var current_id = tile_grid.current_tile_type_id
+				drag_mode = 2 if (existing_id != "" and existing_id == current_id) else 1
+				
+				_do_action(grid_pos, event.position, true)
+				last_handled_grid_pos = grid_pos
 		else:
 			if event.index == active_drag_touch_index:
 				_clear_drag()
 
 	elif event is InputEventScreenDrag:
 		if event.index == active_drag_touch_index:
+			# 如果当前是无效模式（点角色开始的滑动），在离开角色区域后恢复模式
+			if drag_mode == 0 and character:
+				var char_screen_pos = get_viewport().get_canvas_transform() * character.global_position
+				if event.position.distance_to(char_screen_pos) >= CHARACTER_INTERACT_RADIUS:
+					# 离开角色区域，根据当前格点状态决定是“放”还是“删”
+					var world_pos = get_viewport().get_canvas_transform().affine_inverse() * event.position
+					var grid_pos = tile_grid.world_to_grid(world_pos)
+					var key = "%d,%d" % [grid_pos.x, grid_pos.y]
+					var existing_id = tile_grid.data_manager.active_tiles.get(key, "")
+					drag_mode = 2 if (existing_id != "" and existing_id == tile_grid.current_tile_type_id) else 1
+			
 			last_screen_pos = event.position
 
 func _is_pos_blocked(screen_pos: Vector2, touch_idx: int) -> bool:
@@ -88,7 +111,7 @@ func _is_pos_blocked(screen_pos: Vector2, touch_idx: int) -> bool:
 	if menu_node and menu_node.is_visible_in_tree():
 		if menu_node.get_global_rect().has_point(screen_pos) or touch_idx == menu_node.get("touch_index"):
 			return true
-			
+
 	if inventory:
 		if inventory.get("is_dragging") or inventory.get("inventory_rect").has_point(screen_pos):
 			return true
@@ -134,11 +157,11 @@ func _spawn_juice_burst(pos: Vector2, color: Color, count: int):
 		p.pivot_offset = p.size / 2.0
 		p.position = pos - p.pivot_offset
 		_particle_layer.add_child(p)
-		
+
 		var angle = randf() * PI * 2
 		var speed = randf_range(200, 500)
 		var velocity = Vector2(cos(angle), sin(angle)) * speed
-		
+
 		var tween = create_tween()
 		tween.set_parallel(true)
 		var start_p = p.position
@@ -148,10 +171,10 @@ func _spawn_juice_burst(pos: Vector2, color: Color, count: int):
 			cur_p.y += 0.5 * 1200 * t * t
 			p.position = cur_p
 		, 0.0, duration, duration)
-		
+
 		tween.tween_property(p, "rotation", randf() * 10, duration)
 		tween.tween_property(p, "modulate:a", 0.0, duration).set_delay(0.1)
 		tween.tween_property(p, "scale", Vector2.ZERO, duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-		
+
 		tween.set_parallel(false)
 		tween.tween_callback(p.queue_free)

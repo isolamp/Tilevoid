@@ -8,27 +8,36 @@ func Update(_delta:float): pass
 func check_void_death(actor: CharacterBody2D, tile_grid) -> bool:
 	if not actor.visible or not tile_grid: return false
 	
-	# cp 是角色中心（屏幕中心）
 	var cp = actor.global_position
 	
-	# 调小 r 到 75px：这会让探测点更贴近角色视觉中心。
-	# 当 160px 的瓷砖完全被 150px (r*2) 的探测范围移出时，才会判定死亡。
-	var r = 75.0 
+	# --- 增加容错度的非对称探测 ---
+	# 增大这些数值会让探测点往身体边缘“推”。
+	# 点离中心越远，角色就需要位移更多才会让所有点落入虚空。
+	var off = {
+		"up":    50.0,  # 增大：让头顶更靠近边缘才死
+		"down":  55.0,  # 增大：让脚底更踩实
+		"left":  40.0,  # 增大：解决左右太窄的问题
+		"right": 35.0   # 增大：针对你说的右边死太快，稍微往外扩
+	}
 	
-	# 9 点采样：形成一个紧凑的检测矩阵
+	# 采样矩阵
 	var check_points = [
-		cp,                                     # 中心点
-		cp + Vector2(r, r), cp + Vector2(-r, -r),  # 四角
-		cp + Vector2(r, -r), cp + Vector2(-r, r),
-		cp + Vector2(r, 0), cp + Vector2(-r, 0),   # 四边中点
-		cp + Vector2(0, r), cp + Vector2(0, -r)
+		cp,                                             # 中心
+		cp + Vector2(0, -off.up),                       # 正上
+		cp + Vector2(0, off.down),                      # 正下
+		cp + Vector2(-off.left, 0),                     # 正左
+		cp + Vector2(off.right, 0),                     # 正右
+		cp + Vector2(off.right * 0.8, -off.up * 0.8),   # 右上
+		cp + Vector2(-off.left * 0.8, -off.up * 0.8),   # 左上
+		cp + Vector2(off.right * 0.8, off.down * 0.8),  # 右下
+		cp + Vector2(-off.left * 0.8, off.down * 0.8)   # 左下
 	]
 	
-	# 只要有一个采样点还在瓷砖范围内，就认为角色还没“彻底踩空”
 	for p in check_points:
 		var g_pos = tile_grid.world_to_grid(p)
 		if tile_grid.has_tile_at(g_pos):
-			return false 
+			# 只要有一个探测点还在砖上，就判定存活
+			return false
 	
-	# 只有当贴图范围内所有探测点都进入虚空时，执行死亡逻辑
+	# 所有点都离开瓷砖，判定死亡
 	return true

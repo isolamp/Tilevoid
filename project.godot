@@ -14,7 +14,7 @@ config/name="Tilevoid"
 run/main_scene="res://main_scene.tscn"
 config/features=PackedStringArray("4.5")
 boot_splash/bg_color=Color(0.02, 0.03, 0.1, 1)
-config/icon="uid://d1f4aby0g7wi1"
+config/icon="uid://ci46e3rg7fx7e"
 boot_splash/show_image=false
 boot_splash/use_filter=false
 
