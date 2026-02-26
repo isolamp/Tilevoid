@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dnhia51x37u28"
-path="res://.godot/imported/parky.png-246d60282da5daf3c0f49a1508c8b3a0.ctex"
+uid="uid://cf73473qo5wv2"
+path="res://.godot/imported/moxie_right.png-c7efac663bbe43232112c58ae58d7889.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/parky.png"
-dest_files=["res://.godot/imported/parky.png-246d60282da5daf3c0f49a1508c8b3a0.ctex"]
+source_file="res://textures/moxie_right.png"
+dest_files=["res://.godot/imported/moxie_right.png-c7efac663bbe43232112c58ae58d7889.ctex"]
 
 [params]
 
