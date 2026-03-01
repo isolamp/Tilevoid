@@ -7,14 +7,14 @@ const PATHS = {
 	"SOUND_TYPE": "res://sounds/parky.ogg",
 	"SOUND_MUSIC_START": "res://musics/beginning.ogg",
 	"SOUND_MUSIC_MAIN": "res://musics/starfield.ogg", # 新增
-	"SCENE_BUBBLE": "res://Bubble.tscn"
+	"SCENE_TERMINAL": "res://Terminal.tscn"
 }
 
 var chat_font: FontFile
 var type_sound: AudioStream
 var music_beginning: AudioStream
 var music_main: AudioStream # 新增
-var bubble_scene: PackedScene
+var terminal_scene: PackedScene
 
 var _is_loaded: bool = false
 var is_restarting: bool = false
@@ -36,7 +36,7 @@ func _check_loading():
 		type_sound = ResourceLoader.load_threaded_get(PATHS.SOUND_TYPE)
 		music_beginning = ResourceLoader.load_threaded_get(PATHS.SOUND_MUSIC_START)
 		music_main = ResourceLoader.load_threaded_get(PATHS.SOUND_MUSIC_MAIN)
-		bubble_scene = ResourceLoader.load_threaded_get(PATHS.SCENE_BUBBLE)
+		terminal_scene = ResourceLoader.load_threaded_get(PATHS.SCENE_TERMINAL)
 
 		chat_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 		chat_font.generate_mipmaps = false

@@ -10,6 +10,7 @@ var background_layer: CanvasLayer; var input_handler; var character
 var player_camera: Camera2D; var _joystick_manager: CanvasLayer
 var _start_screen_node: Control; var enemy_manager: Node2D
 var _env_glow_layer: CanvasLayer
+var _hud_manager: CanvasLayer  # 保留声明
 
 var _resources_ready: bool = false
 var _transition_started: bool = false
@@ -86,6 +87,13 @@ func _deferred_create_nodes():
 		_joystick_manager.set_script(load("res://joystick_manager.gd"))
 		_joystick_manager.layer = 110; _joystick_manager.visible = false; add_child(_joystick_manager)
 	
+	# 创建HUD管理器
+	_hud_manager = CanvasLayer.new()
+	_hud_manager.set_script(load("res://hud_manager.gd"))
+	_hud_manager.layer = 110
+	_hud_manager.visible = false
+	add_child(_hud_manager)
+	
 	await get_tree().process_frame
 	_finalize_logic_connections()
 	_resources_ready = true
@@ -139,6 +147,7 @@ func _instant_start():
 	if _joystick_manager: _joystick_manager.visible = true
 	if inventory_layer: inventory_layer.visible = true
 	if input_handler and input_handler.has_method("set_active"): input_handler.set_active(true)
+	if _hud_manager: _hud_manager.visible = true  # 显示HUD
 	MusicManager.play_track("main_theme", 0.1)
 	var sp = _start_screen_node.get_parent()
 	if sp: sp.queue_free()
@@ -158,6 +167,7 @@ func _try_crossfade_transition():
 		if _joystick_manager: _joystick_manager.visible = true
 		if inventory_layer: inventory_layer.visible = true
 		if input_handler and input_handler.has_method("set_active"): input_handler.set_active(true)
+		if _hud_manager: _hud_manager.visible = true  # 显示HUD
 	).set_delay(0.5)
 	tw.chain().tween_callback(func():
 		_start_screen_node.get_parent().queue_free()

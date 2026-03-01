@@ -8,11 +8,11 @@ signal text_updated(new_text)
 var _pages: Array[Control] = []
 var _current_page_index: int = 0
 var _is_input_mode: bool = false
-var _touch_start_pos: Vector2
 var pixel_font = load("res://fonts/unifont.ttf")
 
 func _ready():
 	canvas.visible = false
+	# 不设置任何mouse_filter，让touch_input处理拦截
 	_add_new_page()
 	get_window().size_changed.connect(_on_window_resized)
 
@@ -38,6 +38,7 @@ func _add_new_page(initial_text: String = ""):
 	var page = ColorRect.new()
 	page.color = Color.BLACK
 	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# 不设置mouse_filter，保持默认
 
 	var v_box = VBoxContainer.new()
 	v_box.name = "Layout"
@@ -57,12 +58,13 @@ func _add_new_page(initial_text: String = ""):
 	edit.text = initial_text
 	edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	# TextEdit默认就能接收输入，不需要额外设置
 
 	if pixel_font:
 		edit.add_theme_font_override("font", pixel_font)
 		edit.add_theme_constant_override("line_spacing", 8)
 		edit.add_theme_font_size_override("font_size", 32)
-	
+
 	edit.add_theme_color_override("font_color", Color.WHITE)
 	edit.add_theme_color_override("caret_color", Color.WHITE)
 	edit.context_menu_enabled = false
@@ -97,13 +99,14 @@ func _add_new_page(initial_text: String = ""):
 	grid.add_theme_constant_override("v_separation", 20)
 	margin.add_child(grid)
 
-	var btns_data = ["SELECT", "COPY", "PASTE", "CLEAR", "EXIT"]
+	var btns_data = ["SELECT", "COPY", "PASTE", "CLEAR", "←", "→"]
 	var callbacks = {
 		"SELECT": func(): edit.select_all(),
 		"COPY": func(): DisplayServer.clipboard_set(edit.get_selected_text()),
 		"PASTE": func(): edit.insert_text_at_caret(DisplayServer.clipboard_get()),
 		"CLEAR": func(): edit.text = "",
-		"EXIT": exit_input_mode
+		"←": _prev_page,
+		"→": _next_page
 	}
 
 	var btn_style = StyleBoxFlat.new()
@@ -120,6 +123,7 @@ func _add_new_page(initial_text: String = ""):
 		b.text = b_name
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 80)
+		# 按钮默认就能接收输入
 
 		if pixel_font: b.add_theme_font_override("font", pixel_font)
 		b.add_theme_font_size_override("font_size", 32)
@@ -133,13 +137,16 @@ func _add_new_page(initial_text: String = ""):
 		b.pressed.connect(callbacks[b_name])
 		grid.add_child(b)
 
-	var placeholder = Control.new()
-	grid.add_child(placeholder)
-
 	page.add_child(v_box)
 	page_container.add_child(page)
 	_pages.append(page)
 	return page
+
+func _prev_page():
+	_go_to_page(_current_page_index - 1)
+
+func _next_page():
+	_go_to_page(_current_page_index + 1)
 
 func _adjust_layout_for_keyboard():
 	if not canvas.visible: return
@@ -155,26 +162,24 @@ func enter_input_mode():
 	_is_input_mode = true
 	canvas.show()
 	_adjust_layout_for_keyboard()
+	
+	# 不设置任何mouse_filter，让touch_input处理拦截
+	
+	# 延迟聚焦，让输入法正常唤起
 	get_tree().create_timer(0.1).timeout.connect(func():
 		var edit = _get_current_editor()
-		if edit: edit.grab_focus()
+		if edit: 
+			edit.grab_focus()
 		_adjust_layout_for_keyboard()
 	)
 
 func exit_input_mode():
 	_is_input_mode = false
 	canvas.hide()
+	
+	# 不设置任何mouse_filter，让touch_input处理
+	
 	DisplayServer.virtual_keyboard_hide()
-
-func _gui_input(event):
-	if event is InputEventScreenTouch:
-		if event.pressed: _touch_start_pos = event.position
-		else: _handle_swipe(event.position - _touch_start_pos)
-
-func _handle_swipe(vec: Vector2):
-	if abs(vec.x) < 80: return
-	if vec.x < -80: _execute_current_and_next()
-	elif vec.x > 80: _go_to_page(_current_page_index - 1)
 
 func _execute_current_and_next():
 	var edit = _get_current_editor()

@@ -15,8 +15,8 @@ func _unhandled_input(event):
     if not is_active or not tile_grid: return
     
     # 终端模式拦截
-    if character and character.bubble_instance and character.bubble_instance.visible:
-        if character.bubble_instance.get("_is_input_mode"):
+    if character and character.terminal_instance and character.terminal_instance.visible:
+        if character.terminal_instance.get("_is_input_mode"):
             return
 
     if event is InputEventMouseButton:
@@ -26,7 +26,7 @@ func _unhandled_input(event):
                 var grid_pos = tile_grid.world_to_grid(world_pos)
                 
                 if character and character.visible and grid_pos == character.current_grid_pos:
-                    character._toggle_bubble()
+                    character._toggle_terminal()
                     return
                 
                 drag_mode = 2 if tile_grid.has_tile_at(grid_pos) else 1

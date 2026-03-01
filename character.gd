@@ -13,7 +13,7 @@ signal clicked
 
 var sprite: Sprite2D
 var collision_shape: CollisionShape2D
-var bubble_instance: Control = null
+var terminal_instance: Control = null
 var tile_grid_ref: Node2D = null
 var joystick_ref = null
 var fsm: Node = null
@@ -23,7 +23,7 @@ var _is_cinematic_freeze: bool = false
 
 var _is_ready_for_death: bool = false
 var last_message: String = ""
-var _last_bubble_toggle_time: int = 0
+var _last_terminal_toggle_time: int = 0
 const TOGGLE_COOLDOWN_MS: int = 1200 
 
 # 动画与表现控制
@@ -41,7 +41,7 @@ func _ready():
 	motion_mode = MOTION_MODE_FLOATING
 	_setup_nodes()
 	z_index = 10
-	_try_init_bubble()
+	_try_init_terminal()
 
 func _setup_nodes():
 	_textures["down"] = load("res://textures/moxie_down.png")
@@ -69,7 +69,7 @@ func _input(event):
 		var local_pos = to_local(get_global_mouse_position())
 		if local_pos.length() < (collision_shape.shape.radius * 1.8):
 			get_viewport().set_input_as_handled()
-			_toggle_bubble_input_mode()
+			_toggle_terminal_input_mode()
 
 func _physics_process(delta):
 	if not tile_grid_ref: return
@@ -83,7 +83,7 @@ func _physics_process(delta):
 	else:
 		_step_oscillator += delta * 1.5 # 极慢的待机呼吸
 	
-	if _is_cinematic_freeze or (is_instance_valid(bubble_instance) and bubble_instance.get("_is_input_mode")):
+	if _is_cinematic_freeze or (is_instance_valid(terminal_instance) and terminal_instance.get("_is_input_mode")):
 		velocity = velocity.lerp(Vector2.ZERO, 0.2)
 	else:
 		var input_vec = _get_input_direction()
@@ -153,16 +153,16 @@ func _sync_visuals(delta, vel_len):
 	var target_rot = clamp(velocity.x * 0.0004, -0.12, 0.12)
 	sprite.rotation = lerp_angle(sprite.rotation, target_rot, delta * 5.0)
 
-func _toggle_bubble_input_mode():
+func _toggle_terminal_input_mode():
 	var now = Time.get_ticks_msec()
-	if now - _last_bubble_toggle_time < TOGGLE_COOLDOWN_MS: return
-	_last_bubble_toggle_time = now
+	if now - _last_terminal_toggle_time < TOGGLE_COOLDOWN_MS: return
+	_last_terminal_toggle_time = now
 	clicked.emit()
-	if is_instance_valid(bubble_instance):
-		if not bubble_instance.get("_is_input_mode"):
-			if bubble_instance.has_method("enter_input_mode"): bubble_instance.enter_input_mode()
+	if is_instance_valid(terminal_instance):
+		if not terminal_instance.get("_is_input_mode"):
+			if terminal_instance.has_method("enter_input_mode"): terminal_instance.enter_input_mode()
 		else:
-			if bubble_instance.has_method("exit_input_mode"): bubble_instance.exit_input_mode()
+			if terminal_instance.has_method("exit_input_mode"): terminal_instance.exit_input_mode()
 
 func set_cinematic_freeze(freeze: bool):
 	_is_cinematic_freeze = freeze
@@ -172,14 +172,14 @@ func _get_input_direction() -> Vector2:
 		return joystick_ref.get_joystick_vector()
 	return Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 
-func _try_init_bubble():
-	if Global.bubble_scene:
-		bubble_instance = Global.bubble_scene.instantiate()
-		get_tree().root.add_child.call_deferred(bubble_instance)
-		if bubble_instance.has_signal("text_updated"):
-			bubble_instance.text_updated.connect(func(t): last_message = t)
+func _try_init_terminal():
+	if Global.terminal_scene:
+		terminal_instance = Global.terminal_scene.instantiate()
+		get_tree().root.add_child.call_deferred(terminal_instance)
+		if terminal_instance.has_signal("text_updated"):
+			terminal_instance.text_updated.connect(func(t): last_message = t)
 	else:
-		get_tree().create_timer(0.5).timeout.connect(_try_init_bubble)
+		get_tree().create_timer(0.5).timeout.connect(_try_init_terminal)
 
 func setup_systems(tile_grid, _joystick):
 	tile_grid_ref = tile_grid
