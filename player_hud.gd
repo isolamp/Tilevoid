@@ -38,6 +38,7 @@ func _draw_hud():
 	btn.position = Vector2(10, 10)
 	btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_panel.add_child(btn)
+	# 点击头像现在不做任何 UI 弹出，保持静默或仅作为视觉交互
 	btn.pressed.connect(_on_avatar_pressed)
 	
 	_name_edit = LineEdit.new()
@@ -78,11 +79,9 @@ func _save_name(new_name: String):
 	new_name = new_name.strip_edges()
 	if new_name == "":
 		new_name = "Player"
-		_name_edit.text = "Player"
+	_name_edit.text = new_name
+	# 这里可以后续添加将名字存入 JSON 或全局配置的逻辑
 
 func _on_avatar_pressed():
-	var terminal = get_tree().root.find_child("Terminal", true, false)
-	if terminal and terminal.has_method("enter_input_mode"):
-		# 如果当前不是输入模式，则进入
-		if terminal.get("_is_input_mode") == false:
-			terminal.enter_input_mode()
+	# 终端已删，此处不再执行弹出逻辑
+	pass

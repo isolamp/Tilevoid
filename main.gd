@@ -91,8 +91,15 @@ func _deferred_create_nodes():
 	character.visible = false
 	add_child(character)
 	
-	# 连接信号，注意现在接收 character 传出的 text
-	character.clicked.connect(_on_character_clicked)
+	# --- 自由模式连接：只管镜头，不管移动 ---
+	character.clicked.connect(func(text: String):
+		var is_talking = (text != "")
+		if tile_grid and tile_grid.get("view_manager"):
+			tile_grid.view_manager.set_closeup(is_talking)
+		# 强制确保 freeze 永远为 false，还给摇杆自由
+		if character.has_method("set_cinematic_freeze"):
+			character.set_cinematic_freeze(false)
+	)
 	
 	enemy_manager = Node2D.new()
 	enemy_manager.set_script(load("res://Red.gd"))
@@ -130,26 +137,6 @@ func _deferred_create_nodes():
 	else:
 		_instant_start()
 		Global.is_restarting = false
-
-# --- 特写调用：时长与字数成正比 ---
-func _on_character_clicked(text: String = ""):
-	if not character or not tile_grid: return
-	
-	# 如果文本为空，说明是循环结束清除气泡，不需要拉镜头
-	if text.strip_edges() == "": 
-		return
-
-	# 计算停留时长：基础 0.6s + 每字 0.08s，最高不超过 3.5s
-	var base_duration = 0.6
-	var per_char_time = 0.08
-	var final_duration = clamp(base_duration + (text.length() * per_char_time), 1.0, 3.5)
-
-	character.set_cinematic_freeze(true)
-	
-	# 将时长传给 view_manager
-	tile_grid.view_manager.trigger_closeup(final_duration, func():
-		character.set_cinematic_freeze(false)
-	)
 
 func _finalize_logic_connections():
 	var platform = OS.get_name()
@@ -226,5 +213,6 @@ func _try_crossfade_transition():
 	).set_delay(0.5)
 	
 	tw.chain().tween_callback(func():
-		_start_screen_node.get_parent().queue_free()
+		if _start_screen_node.get_parent():
+			_start_screen_node.get_parent().queue_free()
 	)

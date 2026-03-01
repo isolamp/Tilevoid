@@ -9,6 +9,7 @@ var zoom_level: float = 5.0
 var grid_offset = Vector2.ZERO
 var cache_dirty = true
 var _camera_ref: Camera2D = null
+var _current_tween: Tween = null
 
 func _init(tile_size_px: int = 32):
 	tile_size = tile_size_px
@@ -39,25 +40,20 @@ func apply_view_settings(offset: Vector2, zoom: float):
 func mark_cache_dirty():
 	cache_dirty = true
 
-# --- 动态时长的特写逻辑 ---
-func trigger_closeup(duration: float, on_finished: Callable = Callable()):
+# 核心：直接控制缩放状态
+func set_closeup(active: bool):
 	if not _camera_ref: return
-
-	# 如果有正在运行的 Tween，先杀掉防止冲突
-	var tw = _camera_ref.create_tween()
+	if _current_tween: _current_tween.kill()
+	_current_tween = _camera_ref.create_tween()
 	
-	# 1. 快速切入
-	tw.tween_property(_camera_ref, "zoom", ZOOM_CLOSEUP, 0.2)\
-		.set_trans(Tween.TRANS_QUINT)\
-		.set_ease(Tween.EASE_OUT)
+	if active:
+		_current_tween.tween_property(_camera_ref, "zoom", ZOOM_CLOSEUP, 0.3).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	else:
+		_current_tween.tween_property(_camera_ref, "zoom", ZOOM_NORMAL, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-	# 2. 定格停留（由字数决定）
-	tw.tween_interval(duration)
-
-	# 3. 平滑拉回
-	tw.tween_property(_camera_ref, "zoom", ZOOM_NORMAL, 0.5)\
-		.set_trans(Tween.TRANS_SINE)\
-		.set_ease(Tween.EASE_IN_OUT)
-
+# 兼容性函数：防止其他脚本崩溃，但内部转调 set_closeup
+func trigger_closeup(_duration: float = 0.0, on_finished: Callable = Callable()):
+	set_closeup(true)
 	if on_finished.is_valid():
-		tw.tween_callback(on_finished)
+		# 如果还在用定时逻辑的地方，我们简单模拟一下延迟回调
+		get_tree().create_timer(_duration if _duration > 0 else 1.0).timeout.connect(on_finished)

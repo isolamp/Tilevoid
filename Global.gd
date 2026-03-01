@@ -6,17 +6,17 @@ const PATHS = {
 	"FONT": "res://fonts/unifont.ttf",
 	"SOUND_TYPE": "res://sounds/parky.ogg",
 	"SOUND_MUSIC_START": "res://musics/beginning.ogg",
-	"SOUND_MUSIC_MAIN": "res://musics/starfield.ogg",
-	"SCENE_TERMINAL": "res://Terminal.tscn"
+	"SOUND_MUSIC_MAIN": "res://musics/starfield.ogg"
 }
 
-# 逻辑配置
 var font_size: int = 24
 var chat_font: FontFile
 var type_sound: AudioStream
 var music_beginning: AudioStream
 var music_main: AudioStream
-var terminal_scene: PackedScene
+
+# 加载脚本类，名字改为 terminal_script 对应 character.gd 里的 new()
+var terminal_script = load("res://terminal.gd")
 
 var _is_loaded: bool = false
 var is_restarting: bool = false
@@ -38,7 +38,6 @@ func _check_loading():
 		type_sound = ResourceLoader.load_threaded_get(PATHS.SOUND_TYPE)
 		music_beginning = ResourceLoader.load_threaded_get(PATHS.SOUND_MUSIC_START)
 		music_main = ResourceLoader.load_threaded_get(PATHS.SOUND_MUSIC_MAIN)
-		terminal_scene = ResourceLoader.load_threaded_get(PATHS.SCENE_TERMINAL)
 		
 		if chat_font:
 			chat_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE

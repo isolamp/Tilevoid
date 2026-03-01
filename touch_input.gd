@@ -5,7 +5,6 @@ var character = null
 var inventory = null
 var joystick_node = null
 var menu_node = null
-var terminal = null
 var player_hud = null
 var start_screen = null
 
@@ -16,9 +15,8 @@ var last_handled_grid_pos: Vector2i = Vector2i(-999, -999)
 var last_screen_pos: Vector2 = Vector2.ZERO
 
 const MAX_INTERPOLATION_STEPS = 10
-const CHARACTER_INTERACT_RADIUS = 75.0 # 判定区域大小
+const CHARACTER_INTERACT_RADIUS = 75.0
 
-# 粒子系统专用层
 var _particle_layer: CanvasLayer
 
 func set_active(val: bool):
@@ -41,27 +39,17 @@ func _process(_delta):
 		_handle_line_action(grid_pos, last_screen_pos)
 
 func _input(event):
-	if not is_active or not tile_grid: return
-	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):
-		return
-	
-	if not player_hud:
-		player_hud = get_tree().root.find_child("PlayerHUD", true, false)
-	if not terminal:
-		terminal = get_tree().root.find_child("Terminal", true, false)
-	if not joystick_node:
-		joystick_node = get_tree().root.find_child("VirtualJoystick", true, false)
-	if not menu_node:
-		menu_node = get_tree().root.find_child("InventoryMenu", true, false)
-	if not start_screen:
-		start_screen = get_tree().root.find_child("StartScreen", true, false)
+	if not is_active or not tile_grid or not is_inside_tree(): return
+	if not (event is InputEventScreenTouch or event is InputEventScreenDrag): return
 
-	if start_screen and start_screen.visible:
-		return
+	# 安全获取引用
+	var root = get_tree().root
+	if not player_hud: player_hud = root.find_child("PlayerHUD", true, false)
+	if not joystick_node: joystick_node = root.find_child("VirtualJoystick", true, false)
+	if not menu_node: menu_node = root.find_child("InventoryMenu", true, false)
+	if not start_screen: start_screen = root.find_child("StartScreen", true, false)
 
-	if terminal and terminal.visible and terminal.get("_is_input_mode") == true:
-		if (terminal as Control).get_global_rect().has_point(event.position):
-			return
+	if start_screen and start_screen.visible: return
 
 	if _is_pos_blocked(event.position, event.index):
 		if event is InputEventScreenTouch and not event.pressed:
@@ -72,22 +60,19 @@ func _input(event):
 		if event.pressed:
 			active_drag_touch_index = event.index
 			last_screen_pos = event.position
-			
 			var world_pos = get_viewport().get_canvas_transform().affine_inverse() * event.position
 			var grid_pos = tile_grid.world_to_grid(world_pos)
-			
-			# --- 角色判定逻辑 ---
+
 			var is_near_character = false
 			if character and character.visible:
 				var char_screen_pos = get_viewport().get_canvas_transform() * character.global_position
 				if event.position.distance_to(char_screen_pos) < CHARACTER_INTERACT_RADIUS:
 					is_near_character = true
-					# 修正点：调用修正后的 character 方法，严格仅关闭
-					if character.has_method("_close_terminal_only"):
-						character._close_terminal_only()
-			
+					if character.has_method("_handle_character_click"):
+						character._handle_character_click()
+
 			if is_near_character:
-				drag_mode = 0 
+				drag_mode = 0
 				last_handled_grid_pos = grid_pos
 			else:
 				var key = "%d,%d" % [grid_pos.x, grid_pos.y]
@@ -97,7 +82,6 @@ func _input(event):
 				
 				var current_id = tile_grid.current_tile_type_id
 				drag_mode = 2 if (existing_id != "" and existing_id == current_id) else 1
-				
 				_do_action(grid_pos, event.position, true)
 				last_handled_grid_pos = grid_pos
 		else:
@@ -121,20 +105,16 @@ func _is_pos_blocked(screen_pos: Vector2, touch_idx: int) -> bool:
 	if joystick_node and joystick_node.is_visible_in_tree():
 		if joystick_node.get_global_rect().has_point(screen_pos) or touch_idx == joystick_node.get("touch_index"):
 			return true
-
 	if menu_node and menu_node.is_visible_in_tree():
 		if menu_node.get_global_rect().has_point(screen_pos) or touch_idx == menu_node.get("touch_index"):
 			return true
-
 	if inventory:
 		if inventory.get("is_dragging") or inventory.get("inventory_rect").has_point(screen_pos):
 			return true
-
 	if player_hud and player_hud.visible:
 		var hud_panel = player_hud.find_child("HUD_Panel", true, false)
 		if hud_panel and hud_panel.get_global_rect().has_point(screen_pos):
 			return true
-
 	return false
 
 func _clear_drag():
