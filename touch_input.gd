@@ -32,8 +32,6 @@ func _ready():
 
 func _process(_delta):
 	if not is_active or active_drag_touch_index == -1: return
-	
-	# 如果是纯点击角色模式（drag_mode 0），不执行滑动放砖
 	if drag_mode == 0: return
 
 	var world_pos = get_viewport().get_canvas_transform().affine_inverse() * last_screen_pos
@@ -44,8 +42,9 @@ func _process(_delta):
 
 func _input(event):
 	if not is_active or not tile_grid: return
+	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		return
 	
-	# 获取引用
 	if not player_hud:
 		player_hud = get_tree().root.find_child("PlayerHUD", true, false)
 	if not terminal:
@@ -57,23 +56,18 @@ func _input(event):
 	if not start_screen:
 		start_screen = get_tree().root.find_child("StartScreen", true, false)
 
-	# 开场动画拦截
 	if start_screen and start_screen.visible:
 		return
 
-	# 终端拦截
 	if terminal and terminal.visible and terminal.get("_is_input_mode") == true:
 		if (terminal as Control).get_global_rect().has_point(event.position):
 			return
 
-	if event is InputEventScreenTouch or event is InputEventScreenDrag:
-		# 统一在这里拦截所有UI元素
-		if _is_pos_blocked(event.position, event.index):
-			if event is InputEventScreenTouch and not event.pressed:
-				if event.index == active_drag_touch_index: _clear_drag()
-			return
+	if _is_pos_blocked(event.position, event.index):
+		if event is InputEventScreenTouch and not event.pressed:
+			if event.index == active_drag_touch_index: _clear_drag()
+		return
 
-	# 处理瓷砖放置和删除
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			active_drag_touch_index = event.index
@@ -88,14 +82,14 @@ func _input(event):
 				var char_screen_pos = get_viewport().get_canvas_transform() * character.global_position
 				if event.position.distance_to(char_screen_pos) < CHARACTER_INTERACT_RADIUS:
 					is_near_character = true
-					character._toggle_terminal_input_mode()
+					# 修正点：调用修正后的 character 方法，严格仅关闭
+					if character.has_method("_close_terminal_only"):
+						character._close_terminal_only()
 			
 			if is_near_character:
-				# 点击角色时，设置 drag_mode 为 0 (无效模式)，防止点击瞬间放砖
 				drag_mode = 0 
 				last_handled_grid_pos = grid_pos
 			else:
-				# 正常点击瓷砖逻辑
 				var key = "%d,%d" % [grid_pos.x, grid_pos.y]
 				var existing_id = ""
 				if tile_grid.data_manager:
@@ -112,11 +106,9 @@ func _input(event):
 
 	elif event is InputEventScreenDrag:
 		if event.index == active_drag_touch_index:
-			# 如果当前是无效模式（点角色开始的滑动），在离开角色区域后恢复模式
 			if drag_mode == 0 and character:
 				var char_screen_pos = get_viewport().get_canvas_transform() * character.global_position
 				if event.position.distance_to(char_screen_pos) >= CHARACTER_INTERACT_RADIUS:
-					# 离开角色区域，根据当前格点状态决定是“放”还是“删”
 					var world_pos = get_viewport().get_canvas_transform().affine_inverse() * event.position
 					var grid_pos = tile_grid.world_to_grid(world_pos)
 					var key = "%d,%d" % [grid_pos.x, grid_pos.y]
@@ -126,26 +118,18 @@ func _input(event):
 			last_screen_pos = event.position
 
 func _is_pos_blocked(screen_pos: Vector2, touch_idx: int) -> bool:
-	# 摇杆拦截
-	if not joystick_node:
-		joystick_node = get_tree().root.find_child("VirtualJoystick", true, false)
 	if joystick_node and joystick_node.is_visible_in_tree():
 		if joystick_node.get_global_rect().has_point(screen_pos) or touch_idx == joystick_node.get("touch_index"):
 			return true
 
-	# 菜单拦截
-	if not menu_node:
-		menu_node = get_tree().root.find_child("InventoryMenu", true, false)
 	if menu_node and menu_node.is_visible_in_tree():
 		if menu_node.get_global_rect().has_point(screen_pos) or touch_idx == menu_node.get("touch_index"):
 			return true
 
-	# 物品栏拦截
 	if inventory:
 		if inventory.get("is_dragging") or inventory.get("inventory_rect").has_point(screen_pos):
 			return true
 
-	# HUD拦截 - 和摇杆、物品栏一样的处理方式
 	if player_hud and player_hud.visible:
 		var hud_panel = player_hud.find_child("HUD_Panel", true, false)
 		if hud_panel and hud_panel.get_global_rect().has_point(screen_pos):
