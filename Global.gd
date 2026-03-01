@@ -6,14 +6,16 @@ const PATHS = {
 	"FONT": "res://fonts/unifont.ttf",
 	"SOUND_TYPE": "res://sounds/parky.ogg",
 	"SOUND_MUSIC_START": "res://musics/beginning.ogg",
-	"SOUND_MUSIC_MAIN": "res://musics/starfield.ogg", # 新增
+	"SOUND_MUSIC_MAIN": "res://musics/starfield.ogg",
 	"SCENE_TERMINAL": "res://Terminal.tscn"
 }
 
+# 逻辑配置
+var font_size: int = 24
 var chat_font: FontFile
 var type_sound: AudioStream
 var music_beginning: AudioStream
-var music_main: AudioStream # 新增
+var music_main: AudioStream
 var terminal_scene: PackedScene
 
 var _is_loaded: bool = false
@@ -37,11 +39,12 @@ func _check_loading():
 		music_beginning = ResourceLoader.load_threaded_get(PATHS.SOUND_MUSIC_START)
 		music_main = ResourceLoader.load_threaded_get(PATHS.SOUND_MUSIC_MAIN)
 		terminal_scene = ResourceLoader.load_threaded_get(PATHS.SCENE_TERMINAL)
-
-		chat_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-		chat_font.generate_mipmaps = false
-		chat_font.hinting = TextServer.HINTING_NONE
-		chat_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		
+		if chat_font:
+			chat_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+			chat_font.generate_mipmaps = false
+			chat_font.hinting = TextServer.HINTING_NONE
+			chat_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 		
 		_is_loaded = true
 		resources_fully_loaded.emit()
