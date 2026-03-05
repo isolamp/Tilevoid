@@ -31,10 +31,8 @@ func _ready():
 func _process(_delta):
 	if not is_active or active_drag_touch_index == -1: return
 	if drag_mode == 0: return
-
 	var world_pos = get_viewport().get_canvas_transform().affine_inverse() * last_screen_pos
 	var grid_pos = tile_grid.world_to_grid(world_pos)
-
 	if grid_pos != last_handled_grid_pos:
 		_handle_line_action(grid_pos, last_screen_pos)
 
@@ -50,6 +48,20 @@ func _input(event):
 	if not start_screen: start_screen = root.find_child("StartScreen", true, false)
 
 	if start_screen and start_screen.visible: return
+
+	# ===== 新增：检测是否点击了头像按钮 =====
+	if player_hud and player_hud.visible:
+		var hud_panel = player_hud.find_child("HUD_Panel", true, false)
+		if hud_panel:
+			var avatar_btn = hud_panel.find_child("AvatarButton", true, false)
+			if avatar_btn and avatar_btn.get_global_rect().has_point(event.position):
+				# 如果正在拖拽，清除拖拽状态
+				if active_drag_touch_index != -1:
+					_clear_drag()
+				# 让事件继续传递到 HUD，但不再处理瓷砖逻辑
+				# 这里直接返回，避免触发任何后续的瓷砖操作
+				return
+	# =======================================
 
 	if _is_pos_blocked(event.position, event.index):
 		if event is InputEventScreenTouch and not event.pressed:
@@ -70,7 +82,6 @@ func _input(event):
 					is_near_character = true
 					if character.has_method("_handle_character_click"):
 						character._handle_character_click()
-
 			if is_near_character:
 				drag_mode = 0
 				last_handled_grid_pos = grid_pos
@@ -79,7 +90,6 @@ func _input(event):
 				var existing_id = ""
 				if tile_grid.data_manager:
 					existing_id = tile_grid.data_manager.active_tiles.get(key, "")
-				
 				var current_id = tile_grid.current_tile_type_id
 				drag_mode = 2 if (existing_id != "" and existing_id == current_id) else 1
 				_do_action(grid_pos, event.position, true)
@@ -98,23 +108,30 @@ func _input(event):
 					var key = "%d,%d" % [grid_pos.x, grid_pos.y]
 					var existing_id = tile_grid.data_manager.active_tiles.get(key, "")
 					drag_mode = 2 if (existing_id != "" and existing_id == tile_grid.current_tile_type_id) else 1
-			
 			last_screen_pos = event.position
 
 func _is_pos_blocked(screen_pos: Vector2, touch_idx: int) -> bool:
 	if joystick_node and joystick_node.is_visible_in_tree():
 		if joystick_node.get_global_rect().has_point(screen_pos) or touch_idx == joystick_node.get("touch_index"):
 			return true
+
 	if menu_node and menu_node.is_visible_in_tree():
 		if menu_node.get_global_rect().has_point(screen_pos) or touch_idx == menu_node.get("touch_index"):
 			return true
+
 	if inventory:
 		if inventory.get("is_dragging") or inventory.get("inventory_rect").has_point(screen_pos):
 			return true
+
 	if player_hud and player_hud.visible:
 		var hud_panel = player_hud.find_child("HUD_Panel", true, false)
 		if hud_panel and hud_panel.get_global_rect().has_point(screen_pos):
+			# 如果点在头像按钮上，放行（让按钮接收输入）
+			var avatar_btn = hud_panel.find_child("AvatarButton", true, false)
+			if avatar_btn and avatar_btn.get_global_rect().has_point(screen_pos):
+				return false
 			return true
+
 	return false
 
 func _clear_drag():
@@ -135,7 +152,7 @@ func _handle_line_action(current_grid: Vector2i, screen_pos: Vector2):
 			var ix = int(round(lerp(float(start.x), float(end.x), t)))
 			var iy = int(round(lerp(float(start.y), float(end.y), t)))
 			_do_action(Vector2i(ix, iy), screen_pos, i == steps)
-	last_handled_grid_pos = current_grid
+		last_handled_grid_pos = current_grid
 
 func _do_action(grid_pos: Vector2i, screen_pos: Vector2, spawn_visuals: bool):
 	if drag_mode == 1:
@@ -171,10 +188,8 @@ func _spawn_juice_burst(pos: Vector2, color: Color, count: int):
 			cur_p.y += 0.5 * 1200 * t * t
 			p.position = cur_p
 		, 0.0, duration, duration)
-
 		tween.tween_property(p, "rotation", randf() * 10, duration)
 		tween.tween_property(p, "modulate:a", 0.0, duration).set_delay(0.1)
 		tween.tween_property(p, "scale", Vector2.ZERO, duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-
 		tween.set_parallel(false)
 		tween.tween_callback(p.queue_free)

@@ -67,6 +67,14 @@ func _setup_audio():
 	add_child(_audio_player)
 
 func _input(event):
+	# 如果开始界面（start.gd）可见，禁止点击角色对话
+	var start_nodes = get_tree().root.find_children("*", "Control", true, false)
+	for node in start_nodes:
+		if node.get_script() and node.get_script().resource_path == "res://start.gd":
+			if node.is_visible_in_tree():
+				return  # 开始界面可见，忽略本次点击
+			break
+
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if to_local(get_global_mouse_position()).length() < 85.0:
 			get_viewport().set_input_as_handled()
