@@ -11,7 +11,7 @@ signal clicked
 @export var squash_amount: float = 0.03
 
 var sprite: Sprite2D
-var terminal_instance: Node = null 
+var terminal_instance: Node = null
 var tile_grid_ref: Node2D = null
 var joystick_ref = null
 var fsm: Node = null
@@ -84,9 +84,9 @@ func _show_next_dialogue():
 		_current_dialogue_index = 0
 		if terminal_instance and terminal_instance.has_method("switch_to_next_page"):
 			terminal_instance.switch_to_next_page()
-		clicked.emit("") 
+		clicked.emit("")
 		return
-	if is_instance_valid(_active_bubble): 
+	if is_instance_valid(_active_bubble):
 		_active_bubble.queue_free()
 	var text = str(_dialogue_list[_current_dialogue_index])
 	_active_bubble = bubble_scene.instantiate()
@@ -106,7 +106,7 @@ func _process(delta):
 
 func _physics_process(delta):
 	if not tile_grid_ref: return
-	
+
 	# --- 核心：死亡检测逻辑回归 ---
 	if _is_ready_for_death and fsm and fsm.current_state and fsm.current_state.name != "Death":
 		# 调用 State.gd 里的工具函数
@@ -127,10 +127,19 @@ func _update_animation_logic(delta, vel_len):
 		target_fps = 8.0
 		if sprite.texture != _textures["talk"]: sprite.texture = _textures["talk"]
 	elif vel_len > 10.0:
-		target_fps = 1.0 if vel_len >= run_speed_threshold else 2.0
-		_is_idle = false
-		var angle_deg = rad_to_deg(velocity.angle())
+		# 根据速度和方向设置帧率
 		var is_running = vel_len >= run_speed_threshold
+		var angle_deg = rad_to_deg(velocity.angle())
+		var is_vertical = (angle_deg > 60 and angle_deg < 120) or (angle_deg < -60 and angle_deg > -120)
+		
+		if is_vertical:
+			# 上下移动：走6fps，跑8fps
+			target_fps = 8.0 if is_running else 6.0
+		else:
+			# 左右移动：走2fps，跑4fps
+			target_fps = 4.0 if is_running else 2.0
+		
+		_is_idle = false
 		var new_dir = "down"
 		if angle_deg > 60 and angle_deg < 120 or angle_deg < -60 and angle_deg > -120: new_dir = "down"
 		elif abs(angle_deg) <= 60: new_dir = "right_run" if is_running else "right"
@@ -145,18 +154,22 @@ func _update_animation_logic(delta, vel_len):
 		_anim_timer = 0.0
 		sprite.frame = (sprite.frame + 1) % sprite.hframes
 
-func _sync_visuals(delta, vel_len):
+func _sync_visuals(_delta, vel_len):
 	if not sprite.texture: return
 	var speed_f = clamp(vel_len / move_speed, 0.0, 1.0)
 	var time = Time.get_ticks_msec() / 1000.0
 	var oscillator = time * 10.0
-	var target_bob_y = sin(oscillator) * (bob_amplitude * speed_f if vel_len > 10.0 else 0.8)
-	sprite.offset.y = lerp(sprite.offset.y, target_bob_y, delta * 10.0)
+
+	# 删除上下浮动，固定垂直偏移为0
+	sprite.offset.y = 0
+
 	var squash = sin(oscillator) * squash_amount * (speed_f if vel_len > 10.0 else 0.2)
 	var frame_width = sprite.texture.get_size().x / sprite.hframes
 	var base_scale = 128.0 / frame_width
 	sprite.scale = Vector2(base_scale + squash, base_scale - squash)
-	sprite.rotation = lerp_angle(sprite.rotation, clamp(velocity.x * 0.0004, -0.12, 0.12), delta * 5.0)
+
+	# 删除旋转效果，固定旋转为0
+	sprite.rotation = 0
 
 func _get_input_direction() -> Vector2:
 	if joystick_ref and joystick_ref.has_method("is_joystick_active") and joystick_ref.is_joystick_active():
@@ -184,7 +197,7 @@ func setup_systems(tile_grid, _joystick):
 	tile_grid_ref = tile_grid
 	joystick_ref = _joystick
 	global_position = Vector2(16.0, 16.0) * tile_grid_ref.scale
-	
+
 	if not fsm:
 		fsm = FiniteStateMachine.new()
 		add_child(fsm)
@@ -193,6 +206,6 @@ func setup_systems(tile_grid, _joystick):
 		fsm.add_child(ds); fsm.add_child(ids)
 		fsm.initial_state = ids
 		fsm.init_fsm()
-	
+
 	# 给 0.5s 缓冲时间，防止刚出生就因为还没加载完地砖而判定死亡
 	get_tree().create_timer(0.5).timeout.connect(func(): _is_ready_for_death = true)

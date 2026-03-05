@@ -41,7 +41,7 @@ func setup(tt, tg):
 
 func _process(delta):
 	var redraw_needed = false
-	
+
 	if interaction_origin_in_ui and drag_from_slot == 9 and not is_moving_inventory:
 		press_time += delta
 		if press_time > LONG_PRESS_THRESHOLD:
@@ -57,7 +57,7 @@ func _process(delta):
 	while i >= 0:
 		var p = particles[i]
 		p.life -= delta
-		if p.life <= 0: 
+		if p.life <= 0:
 			particles.remove_at(i)
 		else:
 			p.pos += p.vel * delta
@@ -65,7 +65,7 @@ func _process(delta):
 			p.rot += 10 * delta
 		i -= 1
 		redraw_needed = true
-		
+
 	if redraw_needed or is_dragging or is_moving_inventory:
 		queue_redraw()
 
@@ -96,10 +96,10 @@ func _input(event):
 			# 抬起逻辑
 			if drag_from_slot == 9 and not is_moving_inventory and press_time < LONG_PRESS_THRESHOLD:
 				toggle_inventory_menu()
-			
+
 			if is_dragging:
 				_handle_drop(event.position)
-			
+
 			is_dragging = false
 			is_moving_inventory = false
 			drag_from_slot = -1
@@ -110,19 +110,20 @@ func _input(event):
 	elif event is InputEventScreenDrag:
 		drag_pos = event.position
 		if not interaction_origin_in_ui: return
-		
+
 		if is_moving_inventory:
 			# 整体移动并增加边界检测，防止飞出屏幕
 			inventory_offset += event.relative
 			var view_size = get_viewport_rect().size
 			var total_w = total_slots * slot_size
 			var base_x = (view_size.x - total_w) / 2
-			var base_y = view_size.y - slot_size - (view_size.y * 0.12)
-			
+			# 底部边距改为窗口高度的6% (原为12%)
+			var base_y = view_size.y - slot_size - (view_size.y * 0.06)
+
 			# 限制偏移量，保证整个矩形在屏幕内 (留出一点边距)
 			inventory_offset.x = clamp(inventory_offset.x, -base_x + 10, view_size.x - base_x - total_w - 10)
 			inventory_offset.y = clamp(inventory_offset.y, -base_y + 10, view_size.y - base_y - slot_size - 10)
-			
+
 			queue_redraw()
 			return
 
@@ -130,7 +131,7 @@ func _input(event):
 			var local_x = event.position.x - inventory_rect.position.x
 			var idx = int(floor(local_x / slot_size))
 			idx = int(clamp(idx, 0, hotbar_count - 1))
-			
+
 			if not is_dragging and drag_from_slot != 9:
 				if idx != current_selected:
 					select_slot(idx)
@@ -140,9 +141,9 @@ func _input(event):
 					select_slot(idx)
 					drag_from_slot = idx
 					trigger_slot_feedback(idx, false)
-		
-		if is_dragging:
-			queue_redraw()
+
+			if is_dragging:
+				queue_redraw()
 
 func _draw():
 	if not tile_types: return
@@ -150,36 +151,35 @@ func _draw():
 	slot_size = clamp(view_size.x / 13.0, 80, 100)
 	var p_size = 4
 	var total_w = total_slots * slot_size
-	
+
 	var base_start_x = (view_size.x - total_w) / 2
-	var bottom_margin = view_size.y * 0.12
+	# 底部边距改为窗口高度的6% (原为12%)
+	var bottom_margin = view_size.y * 0.06
 	var base_slot_y = view_size.y - slot_size - bottom_margin
-	
 	var current_inventory_pos = Vector2(base_start_x, base_slot_y) + inventory_offset
 	inventory_rect = Rect2(current_inventory_pos, Vector2(total_w, slot_size))
-	
+
 	_draw_inventory_glow(inventory_rect.grow(p_size))
 	draw_rect(inventory_rect.grow(p_size), Color.BLACK, true)
-	
+
 	slot_rects.clear()
 	var all_ids = tile_types.get_all_tile_ids()
-	
+
 	for i in range(total_slots):
 		var rect = Rect2(current_inventory_pos.x + i * slot_size, current_inventory_pos.y, slot_size, slot_size)
 		slot_rects.append(rect)
-		
+
 		var bg_col = Color(0.12, 0.12, 0.14)
 		if slot_flash_intensities[i] > 0:
 			bg_col = bg_col.lerp(Color.WHITE, slot_flash_intensities[i])
-			
 		draw_rect(rect, bg_col, true)
-		
+
 		if i == current_selected and i < 9:
 			_draw_static_border(rect)
-			
+
 		if i < total_slots - 1:
 			draw_rect(Rect2(rect.end.x - 2, rect.position.y, 2, slot_size), Color.BLACK)
-			
+
 		if i == 9:
 			var center = rect.get_center()
 			var dot_col = Color.BLACK if slot_flash_intensities[i] > 0.5 else Color.WHITE
@@ -269,11 +269,11 @@ func select_slot(index):
 		var all_ids = tile_types.get_all_tile_ids()
 		if index < all_ids.size() and tile_grid:
 			tile_grid.set_current_tile_type_id(all_ids[index])
-	queue_redraw()
+		queue_redraw()
 
 func toggle_inventory_menu():
 	var menu = get_parent().get_node_or_null("InventoryMenu")
 	if menu:
 		menu.visible = !menu.visible
 		if menu.visible: menu.update_menu(tile_types, self)
-	queue_redraw()
+		queue_redraw()
